@@ -51,24 +51,28 @@ describe('SpellDetailBlock', () => {
     expect(screen.queryByText(/concentration/iu)).not.toBeInTheDocument();
   });
 
-  it('prepends "Concentration, up to" when the spell is concentration', () => {
-    const concentrationSpell = {
-      ...fireballSpell,
-      content: {
-        ...fireballSpell.content,
-        concentration: true,
-        duration: '1 minute',
-      },
-    };
-    render(
-      <Theme>
-        <SpellDetailBlock spell={concentrationSpell} />
-      </Theme>,
-    );
-    expect(
-      screen.getByText('Concentration, up to 1 minute'),
-    ).toBeInTheDocument();
-  });
+  it.each([
+    // as the 2014 and the 2024 SRD write it
+    { duration: 'Up to 1 minute', text: 'Concentration, up to 1 minute' },
+    { duration: 'up to 1 minute', text: 'Concentration, up to 1 minute' },
+    // homebrew needs no "up to"
+    { duration: '1 hour', text: 'Concentration, 1 hour' },
+    { duration: 'Until dispelled', text: 'Concentration, until dispelled' },
+  ])(
+    'renders a concentration duration of "$duration" as "$text"',
+    ({ duration, text }) => {
+      const concentrationSpell = {
+        ...fireballSpell,
+        content: { ...fireballSpell.content, concentration: true, duration },
+      };
+      render(
+        <Theme>
+          <SpellDetailBlock spell={concentrationSpell} />
+        </Theme>,
+      );
+      expect(screen.getByText(text)).toBeInTheDocument();
+    },
+  );
 
   it('renders all description paragraphs', () => {
     renderBlock();
