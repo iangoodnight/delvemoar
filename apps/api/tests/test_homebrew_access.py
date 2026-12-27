@@ -39,6 +39,7 @@ from app.models import (
     Spell,
     User,
 )
+from tests.conftest import SPELL_COLUMNS_FIXTURE
 
 LINKS = {"monsters": MONSTER_LINK, "spells": SPELL_LINK, "items": ITEM_LINK}
 COUNTS = {
@@ -59,6 +60,7 @@ def _entry(
         source_namespace=f"user:{owner.id}" if owner else "srd-5.1",
         content={},
         content_source={},
+        **(SPELL_COLUMNS_FIXTURE if link is SPELL_LINK else {}),
     )
     return entry
 

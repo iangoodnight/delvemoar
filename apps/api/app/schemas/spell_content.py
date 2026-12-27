@@ -13,6 +13,10 @@ detail UI doesn't render today.
 from app.schemas.content_base import ContentBase
 from app.schemas.srd_reference import SrdReference
 
+# The version of the shape a spell's content is stored in, kept on each row.
+# Raise it when stored content needs migrating, or reading the old way.
+SPELL_CONTENT_VERSION = 1
+
 
 class SrdSpellContent(ContentBase):
     """SRD spell content payload."""

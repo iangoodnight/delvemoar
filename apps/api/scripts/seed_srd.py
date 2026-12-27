@@ -47,6 +47,7 @@ from sqlalchemy.ext.asyncio import (
 from app.config import settings
 from app.editions import ALL_EDITIONS, EDITIONS
 from app.models import Item, Monster, Spell
+from app.schemas.spell_content import SPELL_CONTENT_VERSION
 from scripts import srd_2024
 from scripts.srd_snapshot import SNAPSHOT_ROOT, read_snapshot, snapshot_dir
 
@@ -271,12 +272,16 @@ def spell_row(content: dict[str, Any], edition: Edition) -> Row:
         edition: The SRD edition it belongs to.
 
     Returns:
-        The row, with level and school promoted to columns.
+        The row, with the values lists filter on promoted to columns.
     """
     return {
         **_base_row(content, edition),
         "level": content["level"],
         "school": content["school"]["index"],
+        "concentration": content["concentration"],
+        "ritual": content["ritual"],
+        "classes": [entry["index"] for entry in content["classes"]],
+        "content_version": SPELL_CONTENT_VERSION,
     }
 
 
@@ -364,7 +369,17 @@ SOURCES: dict[str, SnapshotSource] = {
         "spells",
         Spell,
         spell_row,
-        ("name", "level", "school", "content", "content_source"),
+        (
+            "name",
+            "level",
+            "school",
+            "concentration",
+            "ritual",
+            "classes",
+            "content",
+            "content_version",
+            "content_source",
+        ),
     ),
     "equipment": SnapshotSource(
         "equipment", Item, equipment_row, _ITEM_COLUMNS

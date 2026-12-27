@@ -19,6 +19,7 @@ from app.models import Item, Monster, Spell, User
 from tests.conftest import (
     MINIMAL_MONSTER_CONTENT_FIXTURE,
     MINIMAL_SPELL_CONTENT_FIXTURE,
+    SPELL_COLUMNS_FIXTURE,
     SRD_CONTENT_SOURCE_FIXTURE,
 )
 
@@ -48,6 +49,7 @@ def _row(resource: str, slug: str, namespace: str) -> Monster | Spell | Item:
             **common,
             level=1,
             school="evocation",
+            **SPELL_COLUMNS_FIXTURE,
             content={**MINIMAL_SPELL_CONTENT_FIXTURE, "index": slug},
         )
     return Item(
