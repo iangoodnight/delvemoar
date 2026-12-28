@@ -2318,6 +2318,57 @@ export interface components {
             readonly [key: string]: unknown;
         };
         /**
+         * SpellCastingTime
+         * @description How long a spell takes to cast, such as 1 action or 10 minutes.
+         */
+        readonly SpellCastingTime: {
+            /**
+             * Amount
+             * @description How many of the unit; null when the unit is special.
+             * @example 1
+             */
+            readonly amount: number | null;
+            /**
+             * Unit
+             * @description What the amount counts, or special for `text`.
+             * @example action
+             * @enum {string}
+             */
+            readonly unit: "action" | "bonusAction" | "reaction" | "minute" | "hour" | "special";
+            /**
+             * Trigger
+             * @description What lets you take the reaction, or a bonus action that follows something else. Null when there is no trigger, or when the source does not give it.
+             * @example when you or a creature within 60 feet of you falls
+             */
+            readonly trigger: string | null;
+            /**
+             * Text
+             * @description A special casting time in words; null for any other.
+             * @example Action (Overgrowth) or 8 hours (Enrichment)
+             */
+            readonly text: string | null;
+        };
+        /**
+         * SpellComponents
+         * @description What casting a spell requires.
+         */
+        readonly SpellComponents: {
+            /**
+             * Verbal
+             * @description Whether the spell has a verbal component.
+             * @example true
+             */
+            readonly verbal: boolean;
+            /**
+             * Somatic
+             * @description Whether the spell has a somatic component.
+             * @example true
+             */
+            readonly somatic: boolean;
+            /** @description The material component, or null when there is none. */
+            readonly material: components["schemas"]["SpellMaterial"] | null;
+        };
+        /**
          * SpellDetail
          * @description Full spell details, used in the detail endpoint.
          */
@@ -2358,10 +2409,104 @@ export interface components {
              * @description The signed-in user's own books that contain this entry. Present only when requested via include=book_memberships; omitted for anonymous requests.
              */
             readonly bookMemberships?: readonly components["schemas"]["BookMembership"][] | null;
-            /** @description Full source payload, with all original fields preserved. */
+            /** @description Full source payload, with all original fields preserved, and `stats`, the spell's rules as values. */
             readonly content: components["schemas"]["SrdSpellContent"];
             /** @description Provenance and licensing metadata for the entry. */
             readonly contentSource: components["schemas"]["ContentSource"];
+        };
+        /**
+         * SpellDuration
+         * @description How long a spell lasts.
+         */
+        readonly SpellDuration: {
+            /**
+             * Amount
+             * @description How many of the unit; null when the unit has no number.
+             * @example 10
+             */
+            readonly amount: number | null;
+            /**
+             * Unit
+             * @description What the amount counts, a duration that has no number, or special for `text`.
+             * @example minute
+             * @enum {string}
+             */
+            readonly unit: "instantaneous" | "round" | "minute" | "hour" | "day" | "untilDispelled" | "untilDispelledOrTriggered" | "special";
+            /**
+             * Upto
+             * @description Whether the amount is the longest the spell can last, as with 'up to 10 minutes'.
+             * @example true
+             */
+            readonly upTo: boolean;
+            /**
+             * Text
+             * @description A special duration in words; null for any other.
+             * @example Special
+             */
+            readonly text: string | null;
+        };
+        /**
+         * SpellMaterial
+         * @description A spell's material component.
+         */
+        readonly SpellMaterial: {
+            /**
+             * Text
+             * @description The material, in the spell's own words.
+             * @example a diamond worth 300+ GP, which the spell consumes
+             */
+            readonly text: string;
+            /**
+             * Costgp
+             * @description The least the material can cost, in gold pieces: all of it together, for a single target. Null when no cost is given.
+             * @example 300
+             */
+            readonly costGp: number | null;
+            /**
+             * Consumed
+             * @description Whether the spell uses up any of the material.
+             * @example true
+             */
+            readonly consumed: boolean;
+        };
+        /**
+         * SpellRange
+         * @description How far from the caster a spell can reach.
+         */
+        readonly SpellRange: {
+            /**
+             * Amount
+             * @description The distance; null when the unit is not feet or miles.
+             * @example 150
+             */
+            readonly amount: number | null;
+            /**
+             * Unit
+             * @description What the amount counts, a range that has no distance, or special for `text`.
+             * @example feet
+             * @enum {string}
+             */
+            readonly unit: "self" | "touch" | "feet" | "miles" | "sight" | "unlimited" | "special";
+            /**
+             * Text
+             * @description A special range in words; null for any other.
+             * @example Special
+             */
+            readonly text: string | null;
+        };
+        /**
+         * SpellStats
+         * @description A spell's rules as values.
+         */
+        readonly SpellStats: {
+            /** @description How long the spell takes to cast. */
+            readonly castingTime: components["schemas"]["SpellCastingTime"];
+            /** @description How far the spell can reach. */
+            readonly range: components["schemas"]["SpellRange"];
+            /** @description What casting the spell requires. */
+            readonly components: components["schemas"]["SpellComponents"];
+            /** @description How long the spell lasts. */
+            readonly duration: components["schemas"]["SpellDuration"];
         };
         /**
          * SpellSummary
@@ -2549,6 +2694,8 @@ export interface components {
             readonly higherLevel?: readonly string[] | null;
             /** Classes */
             readonly classes?: readonly components["schemas"]["SrdReference"][] | null;
+            /** @description The spell's rules as values: what the text fields beside it say, ready to filter or lay out without parsing. */
+            readonly stats: components["schemas"]["SpellStats"];
         } & {
             readonly [key: string]: unknown;
         };

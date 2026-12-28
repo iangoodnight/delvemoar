@@ -17,7 +17,8 @@ All content derivation from the raw source payloads happens here, in pure
 functions unit-tested against the vendored snapshot: each edition's
 converters bring a payload to the shared content shape (lifting the 2014
 magic-item attunement clause out of the description preamble; the 2024
-reshaping in ``srd_2024.py``), then the row builders promote columns.
+reshaping in ``srd_2024.py``), then the row builders promote columns and give
+spells their ``stats`` (``srd_spell_stats.py``).
 
 Attribution
 -----------
@@ -50,6 +51,7 @@ from app.models import Item, Monster, Spell
 from app.schemas.spell_content import SPELL_CONTENT_VERSION
 from scripts import srd_2024
 from scripts.srd_snapshot import SNAPSHOT_ROOT, read_snapshot, snapshot_dir
+from scripts.srd_spell_stats import spell_stats
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -272,10 +274,12 @@ def spell_row(content: dict[str, Any], edition: Edition) -> Row:
         edition: The SRD edition it belongs to.
 
     Returns:
-        The row, with the values lists filter on promoted to columns.
+        The row, with ``stats`` added to the content and the values lists
+        filter on promoted to columns.
     """
+    stats = spell_stats(content, edition).model_dump(mode="json")
     return {
-        **_base_row(content, edition),
+        **_base_row({**content, "stats": stats}, edition),
         "level": content["level"],
         "school": content["school"]["index"],
         "concentration": content["concentration"],

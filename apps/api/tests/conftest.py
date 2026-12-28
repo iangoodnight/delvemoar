@@ -59,6 +59,30 @@ MINIMAL_SPELL_CONTENT_FIXTURE: dict[str, Any] = {
     "duration": "Instantaneous",
     "concentration": False,
     "desc": ["A bright streak flashes from your pointing finger."],
+    "stats": {
+        "casting_time": {
+            "amount": 1,
+            "unit": "action",
+            "trigger": None,
+            "text": None,
+        },
+        "range": {"amount": 150, "unit": "feet", "text": None},
+        "components": {
+            "verbal": True,
+            "somatic": True,
+            "material": {
+                "text": "A tiny ball of bat guano and sulfur.",
+                "cost_gp": None,
+                "consumed": False,
+            },
+        },
+        "duration": {
+            "amount": None,
+            "unit": "instantaneous",
+            "up_to": False,
+            "text": None,
+        },
+    },
 }
 
 

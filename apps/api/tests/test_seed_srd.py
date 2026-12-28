@@ -179,22 +179,42 @@ def test_monster_row_defaults_a_missing_challenge_rating_to_zero() -> None:
     assert monster_row(record, "2014")["challenge_rating"] == Decimal("0.000")
 
 
+def _spell(**overrides: object) -> dict[str, Any]:
+    return {
+        "index": "detect-magic",
+        "name": "Detect Magic",
+        "level": 1,
+        "school": {"index": "divination", "name": "Divination"},
+        "casting_time": "1 action",
+        "range": "Self",
+        "components": ["V", "S"],
+        "duration": "Up to 10 minutes",
+        "concentration": True,
+        "ritual": True,
+        "classes": [
+            {"index": "bard", "name": "Bard"},
+            {"index": "wizard", "name": "Wizard"},
+        ],
+        "desc": ["For the duration, you sense the presence of magic."],
+        **overrides,
+    }
+
+
+def test_spell_row_adds_stats_and_keeps_the_source_fields() -> None:
+    record = _spell()
+    content = spell_row(record, "2014")["content"]
+    assert content["stats"]["duration"] == {
+        "amount": 10,
+        "unit": "minute",
+        "up_to": True,
+        "text": None,
+    }
+    assert {k: v for k, v in content.items() if k != "stats"} == record
+    assert "stats" not in record
+
+
 def test_spell_row_promotes_the_values_lists_filter_on() -> None:
-    row = spell_row(
-        {
-            "index": "detect-magic",
-            "name": "Detect Magic",
-            "level": 1,
-            "school": {"index": "divination", "name": "Divination"},
-            "concentration": True,
-            "ritual": True,
-            "classes": [
-                {"index": "bard", "name": "Bard"},
-                {"index": "wizard", "name": "Wizard"},
-            ],
-        },
-        "2014",
-    )
+    row = spell_row(_spell(), "2014")
     promoted = {
         "slug": "detect-magic",
         "level": 1,

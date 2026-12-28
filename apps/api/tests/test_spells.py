@@ -144,6 +144,19 @@ class TestSpellDetailSchema:
         # Unknown SRD fields (e.g. `index`) pass through via extra='allow'.
         assert getattr(m.content, "index", None) == "fireball"
 
+    def test_stats_serialize_to_camel_case(self) -> None:
+        """The stored stats reach clients whole, with camelCase names."""
+        m = SpellDetail.model_validate(_make_spell())
+        stats = m.model_dump(by_alias=True)["content"]["stats"]
+        assert stats["castingTime"] == {
+            "amount": 1,
+            "unit": "action",
+            "trigger": None,
+            "text": None,
+        }
+        assert stats["components"]["material"]["costGp"] is None
+        assert stats["duration"]["upTo"] is False
+
     def test_exposes_content_source(self) -> None:
         """SpellDetail includes content_source attribution metadata."""
         m = SpellDetail.model_validate(_make_spell())

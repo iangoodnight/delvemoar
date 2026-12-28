@@ -26,6 +26,25 @@ export const fireballSpell: Spell = {
     range: '150 feet',
     ritual: false,
     school: { index: 'evocation', name: 'Evocation' },
+    stats: {
+      castingTime: { amount: 1, text: null, trigger: null, unit: 'action' },
+      components: {
+        material: {
+          consumed: false,
+          costGp: null,
+          text: 'A tiny ball of bat guano and sulfur',
+        },
+        somatic: true,
+        verbal: true,
+      },
+      duration: {
+        amount: null,
+        text: null,
+        unit: 'instantaneous',
+        upTo: false,
+      },
+      range: { amount: 150, text: null, unit: 'feet' },
+    },
   },
   contentSource: {
     attribution: 'Wizards of the Coast LLC',
