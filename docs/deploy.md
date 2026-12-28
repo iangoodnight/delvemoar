@@ -71,8 +71,12 @@ build context (it is a pnpm workspace member). Deploy it with
 `task fly:deploy:mcp`, which builds the current HEAD, pushes to the
 Fly registry, and runs `flyctl deploy --config apps/mcp/fly.toml`. It
 is a stateless wrapper over the public API, so it has no database and
-no migrations. Standing it up in production (creating the Fly app plus
-DNS and TLS for `mcp.delvemoar.com`) is tracked in issue #464.
+no migrations. It does check every response against the schemas it was
+built with, and rejects one that lacks a field they require. So deploy
+it from the tag of the release that production runs: a later `main`
+can require fields production does not serve yet. Standing it up in
+production (creating the Fly app plus DNS and TLS for
+`mcp.delvemoar.com`) is tracked in issue #464.
 
 It keeps one machine running (`min_machines_running = 1`), so its
 uptime check never reads a cold-start wake as downtime and no caller
