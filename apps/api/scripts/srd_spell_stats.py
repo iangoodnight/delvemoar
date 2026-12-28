@@ -1,8 +1,9 @@
-"""Build a spell's ``stats`` from the SRD's own words (ADR 0019).
+"""Build a spell's ``stats`` from the SRD data (ADR 0019).
 
-The SRD data keeps casting time, range, components, and duration as text. The
+The data keeps casting time, range, components, and duration as text. The
 functions here read that text, in either edition's wording, into the values
-``SpellStats`` holds.
+``SpellStats`` holds. ``srd_spell_mechanics.py`` maps the rest, which the data
+has as fields.
 
 Text they cannot read raises a ``ValueError``, so new wording in a refreshed
 snapshot fails the vendored-data tests instead of loading a wrong value. Every
@@ -22,6 +23,7 @@ from app.schemas.spell_stats import (
     SpellRange,
     SpellStats,
 )
+from scripts.srd_spell_mechanics import mechanics
 
 if TYPE_CHECKING:
     from app.editions import Edition
@@ -298,6 +300,7 @@ def spell_stats(content: dict[str, Any], edition: Edition) -> SpellStats:
             range=spell_range(content["range"]),
             components=components(content, edition),
             duration=duration(content["duration"]),
+            **mechanics(content, edition),
         )
     except ValueError as error:
         msg = f"{edition} {content['index']}: {error}"

@@ -1,7 +1,7 @@
 # 0019. Homebrew content: owned catalog rows, private until shared through books
 
 - Status: accepted
-- Date: 2026-12-08, amended 2026-12-14
+- Date: 2026-12-08, amended 2026-12-14 and 2026-12-26
 
 ## Context
 
@@ -209,11 +209,14 @@ fields the SRD shape has today:
 - **Mechanics, optional:** an attack (melee or ranged), a saving throw
   (the ability, and whether a success halves the effect, negates it,
   or does what the text describes), damage (a list of dice
-  expressions, each with a damage type), healing (a dice expression),
-  an area (a shape the SRD uses, such as a cone, cube, cylinder,
-  emanation, line, or sphere, and its size in feet), scaling for
-  damage and healing (a table by slot level or by character level, as
-  the SRD data gives it), and the conditions the spell can apply.
+  expressions, each with its damage type, or with every type it can be
+  when the caster or a roll decides), healing (a dice expression), an
+  area (a circle, cone, cube, cylinder, emanation, line, sphere,
+  square, or wall, and its size in feet), scaling for damage and
+  healing (a table by slot level or by character level, as the SRD
+  data gives it), and the conditions the spell can apply. Conditions
+  arrive with the homebrew collection: the SRD data does not have
+  them.
 - **The narrative stays Markdown:** the description and "At Higher
   Levels".
 - **Special is always available.** A casting time, range, or duration
@@ -232,6 +235,11 @@ fields the SRD shape has today:
   keeps as strings. The original fields stay as they are, with `stats`
   beside them. Damage is a list from the start: the 2014 data gives a
   list, and the 2024 data a single object.
+- **Corrected against the description.** For about one spell in five,
+  the SRD data leaves out some of the mechanics or gets them wrong.
+  The loader corrects those from a table read by hand, and the tests
+  compare the attacks, saving throws, rolls, and areas of every SRD
+  spell with its description.
 - **Validated values:** levels from 0 to 9, enums for units, shapes,
   abilities, and damage types, bounded amounts, dice expressions in a
   small grammar (such as `8d6` or `1d8 + MOD`), and classes from the
@@ -244,12 +252,11 @@ fields the SRD shape has today:
   ([#624](https://github.com/iangoodnight/delvemoar/issues/624) adds
   `class`).
 
-The OpenAPI document fixes the exact field names when #178 adds the
-collection. For example, Fireball's `stats` carries a casting time of
-1 action, a range of 150 feet, verbal, somatic, and material
-components, an instantaneous duration, a Dexterity save that halves
-the damage, 8d6 fire damage scaling by slot level, and a 20-foot
-sphere.
+The OpenAPI document has the exact field names, in its `SpellStats`
+schema. For example, Fireball's `stats` carries a casting time of 1
+action, a range of 150 feet, verbal, somatic, and material components,
+an instantaneous duration, a Dexterity save that halves the damage,
+8d6 fire damage scaling by slot level, and a 20-foot sphere.
 
 ### API
 

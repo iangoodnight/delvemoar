@@ -31,6 +31,43 @@ DurationUnit = Literal[
     "untilDispelledOrTriggered",
     "special",
 ]
+AttackKind = Literal["melee", "ranged"]
+Ability = Literal[
+    "strength",
+    "dexterity",
+    "constitution",
+    "intelligence",
+    "wisdom",
+    "charisma",
+]
+SaveSuccess = Literal["half", "negates", "special"]
+DamageType = Literal[
+    "acid",
+    "bludgeoning",
+    "cold",
+    "fire",
+    "force",
+    "lightning",
+    "necrotic",
+    "piercing",
+    "poison",
+    "psychic",
+    "radiant",
+    "slashing",
+    "thunder",
+]
+ScalingBasis = Literal["slotLevel", "characterLevel"]
+AreaShape = Literal[
+    "circle",
+    "cone",
+    "cube",
+    "cylinder",
+    "emanation",
+    "line",
+    "sphere",
+    "square",
+    "wall",
+]
 
 
 class SpellCastingTime(AppSchema):
@@ -141,6 +178,107 @@ class SpellDuration(AppSchema):
     )
 
 
+class SpellSavingThrow(AppSchema):
+    """The saving throw against a spell's main effect."""
+
+    ability: Ability = Field(
+        description="The ability the target saves with.",
+        examples=["dexterity"],
+    )
+    on_success: SaveSuccess = Field(
+        description=(
+            "What a success does: halves the damage, negates the effect, or "
+            "something only the description explains."
+        ),
+        examples=["half"],
+    )
+
+
+class SpellScalingStep(AppSchema):
+    """What a roll becomes from one level on."""
+
+    level: int = Field(
+        description="The first slot level or character level it applies at.",
+        examples=[4],
+    )
+    dice: str = Field(
+        description="The whole roll from that level on, not what it adds.",
+        examples=["9d6"],
+    )
+
+
+class SpellScaling(AppSchema):
+    """How a roll grows."""
+
+    by: ScalingBasis = Field(
+        description=(
+            "Whether it grows with the slot the spell is cast from or, for a "
+            "cantrip, with the caster's level."
+        ),
+        examples=["slotLevel"],
+    )
+    steps: list[SpellScalingStep] = Field(
+        description=(
+            "Each level at which the roll changes, lowest first. A step holds "
+            "until the next one."
+        )
+    )
+
+
+class SpellDamage(AppSchema):
+    """One roll, or flat amount, of damage that a spell deals or adds."""
+
+    dice: str = Field(
+        description=(
+            "The roll at the spell's own level: dice such as `8d6`, a flat "
+            "amount such as `70`, or either plus a number or `MOD`, the "
+            "caster's spellcasting ability modifier. For a spell with several "
+            "rays, beams, or darts, the roll of one of them."
+        ),
+        examples=["8d6"],
+    )
+    types: list[DamageType] = Field(
+        description=(
+            "The damage type, or every type it can be when the caster or a "
+            "roll decides. Empty when the spell names none."
+        ),
+        examples=[["fire"]],
+    )
+    scaling: SpellScaling | None = Field(
+        description="How the roll grows, or null when it does not."
+    )
+
+
+class SpellHealing(AppSchema):
+    """The hit points a spell restores."""
+
+    dice: str = Field(
+        description=(
+            "The roll at the spell's own level, written as damage dice are."
+        ),
+        examples=["2d8 + MOD"],
+    )
+    scaling: SpellScaling | None = Field(
+        description="How the roll grows, or null when it does not."
+    )
+
+
+class SpellArea(AppSchema):
+    """The area a spell affects."""
+
+    shape: AreaShape = Field(
+        description="The area's shape.", examples=["sphere"]
+    )
+    size_feet: int = Field(
+        description=(
+            "The area's size, in feet: the radius of a circle, cylinder, "
+            "emanation, or sphere; the length of a cone, line, or wall; the "
+            "side of a cube or square."
+        ),
+        examples=[20],
+    )
+
+
 class SpellStats(AppSchema):
     """A spell's rules as values."""
 
@@ -152,3 +290,35 @@ class SpellStats(AppSchema):
         description="What casting the spell requires."
     )
     duration: SpellDuration = Field(description="How long the spell lasts.")
+    attack: AttackKind | None = Field(
+        description=(
+            "The kind of spell attack it makes, or null when it makes none."
+        ),
+        examples=["ranged"],
+    )
+    saving_throw: SpellSavingThrow | None = Field(
+        description=(
+            "The saving throw against the spell's main effect, or null when "
+            "there is none. The description covers any others."
+        )
+    )
+    damage: list[SpellDamage] = Field(
+        description=(
+            "Every roll or flat amount of damage the spell deals, or adds to "
+            "another attack, in the order the description gives them. They "
+            "are not always dealt together. Empty when there is none."
+        )
+    )
+    healing: SpellHealing | None = Field(
+        description=(
+            "The hit points the spell restores, or null when it restores "
+            "none, or gives no number. Temporary hit points are not included."
+        )
+    )
+    area: SpellArea | None = Field(
+        description=(
+            "The area the spell affects, or null when it has none or one that "
+            "no shape fits. Of several areas, the size of one; of several "
+            "shapes to choose from, the first."
+        )
+    )

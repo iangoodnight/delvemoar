@@ -2318,6 +2318,25 @@ export interface components {
             readonly [key: string]: unknown;
         };
         /**
+         * SpellArea
+         * @description The area a spell affects.
+         */
+        readonly SpellArea: {
+            /**
+             * Shape
+             * @description The area's shape.
+             * @example sphere
+             * @enum {string}
+             */
+            readonly shape: "circle" | "cone" | "cube" | "cylinder" | "emanation" | "line" | "sphere" | "square" | "wall";
+            /**
+             * Sizefeet
+             * @description The area's size, in feet: the radius of a circle, cylinder, emanation, or sphere; the length of a cone, line, or wall; the side of a cube or square.
+             * @example 20
+             */
+            readonly sizeFeet: number;
+        };
+        /**
          * SpellCastingTime
          * @description How long a spell takes to cast, such as 1 action or 10 minutes.
          */
@@ -2367,6 +2386,28 @@ export interface components {
             readonly somatic: boolean;
             /** @description The material component, or null when there is none. */
             readonly material: components["schemas"]["SpellMaterial"] | null;
+        };
+        /**
+         * SpellDamage
+         * @description One roll, or flat amount, of damage that a spell deals or adds.
+         */
+        readonly SpellDamage: {
+            /**
+             * Dice
+             * @description The roll at the spell's own level: dice such as `8d6`, a flat amount such as `70`, or either plus a number or `MOD`, the caster's spellcasting ability modifier. For a spell with several rays, beams, or darts, the roll of one of them.
+             * @example 8d6
+             */
+            readonly dice: string;
+            /**
+             * Types
+             * @description The damage type, or every type it can be when the caster or a roll decides. Empty when the spell names none.
+             * @example [
+             *       "fire"
+             *     ]
+             */
+            readonly types: readonly ("acid" | "bludgeoning" | "cold" | "fire" | "force" | "lightning" | "necrotic" | "piercing" | "poison" | "psychic" | "radiant" | "slashing" | "thunder")[];
+            /** @description How the roll grows, or null when it does not. */
+            readonly scaling: components["schemas"]["SpellScaling"] | null;
         };
         /**
          * SpellDetail
@@ -2446,6 +2487,20 @@ export interface components {
             readonly text: string | null;
         };
         /**
+         * SpellHealing
+         * @description The hit points a spell restores.
+         */
+        readonly SpellHealing: {
+            /**
+             * Dice
+             * @description The roll at the spell's own level, written as damage dice are.
+             * @example 2d8 + MOD
+             */
+            readonly dice: string;
+            /** @description How the roll grows, or null when it does not. */
+            readonly scaling: components["schemas"]["SpellScaling"] | null;
+        };
+        /**
          * SpellMaterial
          * @description A spell's material component.
          */
@@ -2495,6 +2550,62 @@ export interface components {
             readonly text: string | null;
         };
         /**
+         * SpellSavingThrow
+         * @description The saving throw against a spell's main effect.
+         */
+        readonly SpellSavingThrow: {
+            /**
+             * Ability
+             * @description The ability the target saves with.
+             * @example dexterity
+             * @enum {string}
+             */
+            readonly ability: "strength" | "dexterity" | "constitution" | "intelligence" | "wisdom" | "charisma";
+            /**
+             * Onsuccess
+             * @description What a success does: halves the damage, negates the effect, or something only the description explains.
+             * @example half
+             * @enum {string}
+             */
+            readonly onSuccess: "half" | "negates" | "special";
+        };
+        /**
+         * SpellScaling
+         * @description How a roll grows.
+         */
+        readonly SpellScaling: {
+            /**
+             * By
+             * @description Whether it grows with the slot the spell is cast from or, for a cantrip, with the caster's level.
+             * @example slotLevel
+             * @enum {string}
+             */
+            readonly by: "slotLevel" | "characterLevel";
+            /**
+             * Steps
+             * @description Each level at which the roll changes, lowest first. A step holds until the next one.
+             */
+            readonly steps: readonly components["schemas"]["SpellScalingStep"][];
+        };
+        /**
+         * SpellScalingStep
+         * @description What a roll becomes from one level on.
+         */
+        readonly SpellScalingStep: {
+            /**
+             * Level
+             * @description The first slot level or character level it applies at.
+             * @example 4
+             */
+            readonly level: number;
+            /**
+             * Dice
+             * @description The whole roll from that level on, not what it adds.
+             * @example 9d6
+             */
+            readonly dice: string;
+        };
+        /**
          * SpellStats
          * @description A spell's rules as values.
          */
@@ -2507,6 +2618,23 @@ export interface components {
             readonly components: components["schemas"]["SpellComponents"];
             /** @description How long the spell lasts. */
             readonly duration: components["schemas"]["SpellDuration"];
+            /**
+             * Attack
+             * @description The kind of spell attack it makes, or null when it makes none.
+             * @example ranged
+             */
+            readonly attack: ("melee" | "ranged") | null;
+            /** @description The saving throw against the spell's main effect, or null when there is none. The description covers any others. */
+            readonly savingThrow: components["schemas"]["SpellSavingThrow"] | null;
+            /**
+             * Damage
+             * @description Every roll or flat amount of damage the spell deals, or adds to another attack, in the order the description gives them. They are not always dealt together. Empty when there is none.
+             */
+            readonly damage: readonly components["schemas"]["SpellDamage"][];
+            /** @description The hit points the spell restores, or null when it restores none, or gives no number. Temporary hit points are not included. */
+            readonly healing: components["schemas"]["SpellHealing"] | null;
+            /** @description The area the spell affects, or null when it has none or one that no shape fits. Of several areas, the size of one; of several shapes to choose from, the first. */
+            readonly area: components["schemas"]["SpellArea"] | null;
         };
         /**
          * SpellSummary

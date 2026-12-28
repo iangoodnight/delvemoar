@@ -82,6 +82,20 @@ MINIMAL_SPELL_CONTENT_FIXTURE: dict[str, Any] = {
             "up_to": False,
             "text": None,
         },
+        "attack": None,
+        "saving_throw": {"ability": "dexterity", "on_success": "half"},
+        "damage": [
+            {
+                "dice": "8d6",
+                "types": ["fire"],
+                "scaling": {
+                    "by": "slotLevel",
+                    "steps": [{"level": 4, "dice": "9d6"}],
+                },
+            },
+        ],
+        "healing": None,
+        "area": {"shape": "sphere", "size_feet": 20},
     },
 }
 

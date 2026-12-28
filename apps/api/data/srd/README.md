@@ -16,9 +16,9 @@ resource:
 Each file holds the raw detail payloads from
 [dnd5eapi.co](https://www.dnd5eapi.co), sorted by `index` with sorted
 keys; volatile bookkeeping fields (`updated_at`) are stripped. Content
-derivation (for example the magic-item attunement parse, or converting
-2024 payloads to the content shape both editions share) happens in the
-loader, not here.
+derivation (for example the magic-item attunement parse, converting
+2024 payloads to the content shape both editions share, or a spell's
+`stats`) happens in the loader, not here.
 
 - **Load:** `task seed:srd` locally loads both editions. Every deploy
   loads them too, right after migrations. See
@@ -27,7 +27,11 @@ loader, not here.
   dnd5eapi.co (`task srd:refresh -- --edition 2024` for one). Review
   the diff like any other change before committing it. Do not
   hand-edit these files; the tests reject anything not in the
-  canonical format.
+  canonical format. A refresh that changes a spell's wording can fail
+  the tests on `stats`, which name the spell. Its mechanics are
+  corrected in `apps/api/scripts/srd_spell_corrections.py`, and
+  `apps/api/scripts/srd_spell_stats.py` reads its casting time, range,
+  components, and duration.
 
 ## Attribution and licenses
 

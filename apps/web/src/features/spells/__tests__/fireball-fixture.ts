@@ -27,6 +27,8 @@ export const fireballSpell: Spell = {
     ritual: false,
     school: { index: 'evocation', name: 'Evocation' },
     stats: {
+      area: { shape: 'sphere', sizeFeet: 20 },
+      attack: null,
       castingTime: { amount: 1, text: null, trigger: null, unit: 'action' },
       components: {
         material: {
@@ -37,13 +39,22 @@ export const fireballSpell: Spell = {
         somatic: true,
         verbal: true,
       },
+      damage: [
+        {
+          dice: '8d6',
+          scaling: { by: 'slotLevel', steps: [{ dice: '9d6', level: 4 }] },
+          types: ['fire'],
+        },
+      ],
       duration: {
         amount: null,
         text: null,
         unit: 'instantaneous',
         upTo: false,
       },
+      healing: null,
       range: { amount: 150, text: null, unit: 'feet' },
+      savingThrow: { ability: 'dexterity', onSuccess: 'half' },
     },
   },
   contentSource: {

@@ -9,8 +9,9 @@ ContentBase carries `extra='allow'` for any future SRD additions
 (area_of_effect, attack_type, dc, damage, healing, ...) that the
 detail UI doesn't render today.
 
-`stats` is ours, not the SRD's: the same rules as values, which the
-loader reads from the fields around it (ADR 0019).
+`stats` is ours, not the SRD's: the same rules as values. The loader
+builds it from the fields around it, and corrects by hand what falls
+short of the description (ADR 0019).
 """
 
 from pydantic import Field

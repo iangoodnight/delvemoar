@@ -56,6 +56,17 @@ redistributed copies.
 work valuable. The compiled data is used here with gratitude and full
 attribution.
 
+## What we add and change
+
+The snapshot is stored as fetched, and the loader derives what the API
+serves from it. For spells, the loader adds a `stats` block, which is
+our work and not part of either SRD. It states a spell's rules as
+values: most are read from the source's own fields, and where those
+fall short of the spell's description, the value is corrected by hand
+(`scripts/srd_spell_corrections.py`, and the material costs in
+`scripts/srd_spell_stats.py`). The original fields stay beside it,
+unchanged.
+
 ---
 
 ## How attribution surfaces in this application

@@ -156,6 +156,8 @@ class TestSpellDetailSchema:
         }
         assert stats["components"]["material"]["costGp"] is None
         assert stats["duration"]["upTo"] is False
+        assert stats["savingThrow"]["onSuccess"] == "half"
+        assert stats["area"] == {"shape": "sphere", "sizeFeet": 20}
 
     def test_exposes_content_source(self) -> None:
         """SpellDetail includes content_source attribution metadata."""

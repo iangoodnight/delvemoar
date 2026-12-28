@@ -4,14 +4,26 @@
 */
 
 import * as z from 'zod'
+import { spellAreaSchema } from './spellAreaSchema.ts'
 import { spellCastingTimeSchema } from './spellCastingTimeSchema.ts'
 import { spellComponentsSchema } from './spellComponentsSchema.ts'
+import { spellDamageSchema } from './spellDamageSchema.ts'
 import { spellDurationSchema } from './spellDurationSchema.ts'
+import { spellHealingSchema } from './spellHealingSchema.ts'
 import { spellRangeSchema } from './spellRangeSchema.ts'
+import { spellSavingThrowSchema } from './spellSavingThrowSchema.ts'
 
 export const spellStatsSchema = z.object({
   castingTime: spellCastingTimeSchema.describe('How long the spell takes to cast.'),
   range: spellRangeSchema.describe('How far the spell can reach.'),
   components: spellComponentsSchema.describe('What casting the spell requires.'),
   duration: spellDurationSchema.describe('How long the spell lasts.'),
+  /**
+   * @example 'ranged'
+   */
+  attack: z.union([z.enum(['melee', 'ranged']), z.null().nullable()]).describe('The kind of spell attack it makes, or null when it makes none.'),
+  savingThrow: z.union([spellSavingThrowSchema, z.null().nullable()]).describe('The saving throw against the spell\'s main effect, or null when there is none. The description covers any others.'),
+  damage: z.array(spellDamageSchema).describe('Every roll or flat amount of damage the spell deals, or adds to another attack, in the order the description gives them. They are not always dealt together. Empty when there is none.'),
+  healing: z.union([spellHealingSchema, z.null().nullable()]).describe('The hit points the spell restores, or null when it restores none, or gives no number. Temporary hit points are not included.'),
+  area: z.union([spellAreaSchema, z.null().nullable()]).describe('The area the spell affects, or null when it has none or one that no shape fits. Of several areas, the size of one; of several shapes to choose from, the first.'),
 }).describe('A spell\'s rules as values.')
