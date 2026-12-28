@@ -69,9 +69,7 @@ export function SpellDetailBlock({
               {formatComponents(spell)}
             </SpellDetailRow>
             <SpellDetailRow term="Duration">
-              {content.concentration
-                ? `Concentration, up to ${content.duration}`
-                : content.duration}
+              {formatDuration(spell)}
             </SpellDetailRow>
             {content.ritual && (
               <SpellDetailRow term="Ritual">Yes</SpellDetailRow>
@@ -113,6 +111,14 @@ function formatComponents(spell: Readonly<Spell>): string {
   return spell.content.material
     ? `${parts.join(', ')} (${spell.content.material})`
     : parts.join(', ');
+}
+
+function formatDuration(spell: Readonly<Spell>): string {
+  const { concentration, duration } = spell.content;
+  // the SRD's durations bring their own "up to", capitalized in 2014
+  return concentration
+    ? `Concentration, ${duration.charAt(0).toLowerCase()}${duration.slice(1)}`
+    : duration;
 }
 
 function SpellDetailRow({
