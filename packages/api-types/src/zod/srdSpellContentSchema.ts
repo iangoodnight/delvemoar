@@ -4,6 +4,7 @@
 */
 
 import * as z from 'zod'
+import { spellStatsSchema } from './spellStatsSchema.ts'
 import { srdReferenceSchema } from './srdReferenceSchema.ts'
 
 export const srdSpellContentSchema = z.looseObject({
@@ -20,4 +21,5 @@ export const srdSpellContentSchema = z.looseObject({
   desc: z.array(z.string()),
   higherLevel: z.union([z.array(z.string()), z.null().nullable()]).optional(),
   classes: z.union([z.array(srdReferenceSchema), z.null().nullable()]).optional(),
+  stats: spellStatsSchema.describe('The spell\'s rules as values: what the text fields beside it say, ready to filter or lay out without parsing.'),
 }).describe('SRD spell content payload.')

@@ -19,6 +19,7 @@ from app.main import app
 from app.models.base import Base
 from app.rate_limit import reset_rate_limits
 from app.routers import health
+from app.schemas.spell_content import SPELL_CONTENT_VERSION
 
 
 @pytest.fixture(autouse=True)
@@ -58,6 +59,54 @@ MINIMAL_SPELL_CONTENT_FIXTURE: dict[str, Any] = {
     "duration": "Instantaneous",
     "concentration": False,
     "desc": ["A bright streak flashes from your pointing finger."],
+    "stats": {
+        "casting_time": {
+            "amount": 1,
+            "unit": "action",
+            "trigger": None,
+            "text": None,
+        },
+        "range": {"amount": 150, "unit": "feet", "text": None},
+        "components": {
+            "verbal": True,
+            "somatic": True,
+            "material": {
+                "text": "A tiny ball of bat guano and sulfur.",
+                "cost_gp": None,
+                "consumed": False,
+            },
+        },
+        "duration": {
+            "amount": None,
+            "unit": "instantaneous",
+            "up_to": False,
+            "text": None,
+        },
+        "attack": None,
+        "saving_throw": {"ability": "dexterity", "on_success": "half"},
+        "damage": [
+            {
+                "dice": "8d6",
+                "types": ["fire"],
+                "scaling": {
+                    "by": "slotLevel",
+                    "steps": [{"level": 4, "dice": "9d6"}],
+                },
+            },
+        ],
+        "healing": None,
+        "area": {"shape": "sphere", "size_feet": 20},
+    },
+}
+
+
+# The spell columns every writer derives from the content, beside level and
+# school. Spread into any Spell row a test inserts.
+SPELL_COLUMNS_FIXTURE: dict[str, Any] = {
+    "concentration": False,
+    "ritual": False,
+    "classes": ["wizard"],
+    "content_version": SPELL_CONTENT_VERSION,
 }
 
 

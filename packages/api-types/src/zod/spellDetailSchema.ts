@@ -16,6 +16,6 @@ export const spellDetailSchema = z.object({
   level: z.string().describe('Level as a display string (e.g. \'Cantrip\', \'1st\').'),
   school: z.union([z.string(), z.null().nullable()]).describe('School of magic (e.g. \'evocation\').'),
   bookMemberships: z.union([z.array(bookMembershipSchema), z.null().nullable()]).optional().describe('The signed-in user\'s own books that contain this entry. Present only when requested via include=book_memberships; omitted for anonymous requests.'),
-  content: srdSpellContentSchema.describe('Full source payload, with all original fields preserved.'),
+  content: srdSpellContentSchema.describe('Full source payload, with all original fields preserved, and `stats`, the spell\'s rules as values.'),
   contentSource: contentSourceSchema.describe('Provenance and licensing metadata for the entry.'),
 }).describe('Full spell details, used in the detail endpoint.')
