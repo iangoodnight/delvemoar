@@ -40,7 +40,8 @@ export interface paths {
          *     in, and the invites waiting for it, lapsed ones included. Books list
          *     their content by id, not inlined, so the export stays a record of what
          *     the user collected rather than a copy of the catalog. Other users appear
-         *     only by their public handle, never by email or id.
+         *     only by their public handle, never by email or id. The response is sent
+         *     as it is read, so it has no `ETag` or `Content-Length`.
          */
         readonly get: operations["export_account_v1_account_export_get"];
         readonly put?: never;
@@ -2675,6 +2676,15 @@ export interface operations {
                 headers: {
                     /** @description The session challenge: where to sign in and which cookie carries the session (RFC 9110 section 15.5.2). */
                     readonly "WWW-Authenticate"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many exports of this account */
+            readonly 429: {
+                headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {

@@ -1,11 +1,11 @@
 """FastAPI application factory and lifespan configuration."""
 
 import logging
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.body_limit import BodyLimitMiddleware
@@ -21,6 +21,7 @@ from app.openapi import (
     document_413_body_limit,
     document_validation_context,
 )
+from app.robots import NoIndexMiddleware
 from app.routers import (
     account,
     auth,
@@ -96,15 +97,9 @@ app = FastAPI(
 # middleware, and a 413 leaves with the headers all the others add.
 app.add_middleware(BodyLimitMiddleware)
 
-
-@app.middleware("http")
-async def _add_x_robots_tag(
-    request: Request, call_next: Callable[[Request], Awaitable[Response]]
-) -> Response:
-    response = await call_next(request)
-    response.headers["X-Robots-Tag"] = "noindex, nofollow"
-    return response
-
+# X-Robots-Tag on every response. Not ``@app.middleware("http")``, which ends
+# a stream that failed as if it were whole (see app/robots.py).
+app.add_middleware(NoIndexMiddleware)
 
 # ETags, conditional GETs, Cache-Control, and Vary on /v1 (ADR 0017). It must
 # stay inside the middleware that serves HEAD from GET, so it hashes full

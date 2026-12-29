@@ -10,8 +10,13 @@ import re
 import pytest
 from fastapi import status
 from httpx import AsyncClient
+from starlette.types import Message, Receive, Scope, Send
 
-from app.caching import entity_tag, if_none_match_holds
+from app.caching import (
+    ValidatorMiddleware,
+    entity_tag,
+    if_none_match_holds,
+)
 from app.config import settings
 
 ALLOWED_ORIGIN = "http://localhost:5173"
@@ -143,11 +148,57 @@ async def test_account_and_auth_routes_are_no_store(
     db_client: AsyncClient,
 ) -> None:
     await _signup(db_client, "private")
-    for url in ("/v1/auth/me", "/v1/account/export"):
+    for url in ("/v1/auth/me", "/v1/account/preferences"):
         resp = await db_client.get(url)
         assert resp.status_code == status.HTTP_200_OK, url
         assert resp.headers["cache-control"] == "no-store", url
         assert STRONG_TAG.match(resp.headers["etag"]), url
+
+
+async def test_a_stream_goes_out_as_it_comes() -> None:
+    sent: list[Message] = []
+
+    async def _record(message: Message) -> None:
+        sent.append(message)
+
+    async def _nothing() -> Message:
+        return {"type": "http.disconnect"}
+
+    async def _app(_scope: Scope, _receive: Receive, send: Send) -> None:
+        await send(
+            {"type": "http.response.start", "status": 200, "headers": []}
+        )
+        await send(
+            {"type": "http.response.body", "body": b"[1", "more_body": True}
+        )
+        # the first piece has left before the second is made
+        assert sent[-1]["body"] == b"[1"
+        await send({"type": "http.response.body", "body": b"]"})
+
+    scope = {"type": "http", "method": "GET", "path": "/v1/x", "headers": []}
+    await ValidatorMiddleware(_app)(scope, _nothing, _record)
+    assert [message.get("body") for message in sent] == [None, b"[1", b"]"]
+
+
+async def test_a_stream_gets_caching_headers_but_no_etag(
+    db_client: AsyncClient,
+) -> None:
+    # its headers leave before its bytes are known
+    await _signup(db_client, "streamer")
+    url = "/v1/account/export"
+    resp = await db_client.get(url, headers={"If-None-Match": '"nope"'})
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.headers["cache-control"] == "no-store"
+    assert "Cookie" in resp.headers["vary"]
+    assert "etag" not in resp.headers
+    assert "content-length" not in resp.headers
+
+    # `*` matches any current representation, tagged or not (13.1.2)
+    resp = await db_client.get(url, headers={"If-None-Match": "*"})
+    assert resp.status_code == status.HTTP_304_NOT_MODIFIED
+    assert resp.content == b""
+    assert resp.headers["cache-control"] == "no-store"
+    assert "content-type" not in resp.headers
 
 
 async def test_writes_get_caching_headers_but_no_etag(

@@ -111,8 +111,8 @@ the procedures.
 
 The account export endpoint (`GET /v1/account/export`) returns the
 data stored for the account, so a user can take it before deleting the
-account. It is the "get my data" path that complements deletion. The
-export holds:
+account. It is the "get my data" path that complements deletion. An
+account can export 10 times an hour by default. The export holds:
 
 - The account's profile, preferences included.
 - The books it owns, with the monsters, spells, and items curated into

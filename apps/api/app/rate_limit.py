@@ -1,10 +1,14 @@
-"""IP-based rate limiting for auth endpoints (ADR 0010 threat model).
+"""Rate limiting by client IP or by account (ADR 0010 threat model).
 
 A thin seam over the ``limits`` library: ``limits`` owns the window
-algorithm and storage, while this module owns client-IP keying, the
-FastAPI dependency wiring, and translating a refused request into the
-app's standard 429 error. Endpoints opt in the same way they opt into
-CSRF -- by listing the dependency in their route ``dependencies=[...]``.
+algorithm and storage, while this module owns the keying, the FastAPI
+dependency wiring, and translating a refused request into the app's
+standard 429 error. Endpoints opt in the same way they opt into CSRF --
+by listing the dependency in their route ``dependencies=[...]``.
+
+The auth endpoints are keyed by client IP, since their callers have no
+session yet. A route whose cost depends on what an account holds is keyed
+by the account.
 
 Storage is in-process memory by default, which is correct for the current
 single-process deploy. Set ``RATE_LIMIT_STORAGE_URI`` to an
@@ -21,6 +25,7 @@ from limits.aio.storage import Storage
 from limits.aio.strategies import MovingWindowRateLimiter
 from limits.storage import storage_from_string
 
+from app.auth.dependencies import CurrentUser
 from app.config import settings
 from app.exceptions import AppError
 
@@ -80,15 +85,15 @@ def client_ip(request: Request) -> str:
     return "unknown"
 
 
-async def _enforce(request: Request, *, scope: str, limit: str) -> None:
-    """Consume one unit of the ``scope`` budget for the caller's IP.
+async def _enforce(caller: str, *, scope: str, limit: str) -> None:
+    """Consume one unit of a caller's ``scope`` budget.
 
     A no-op when rate limiting is disabled. Otherwise records a hit against
     the moving window and raises a 429 once the budget is spent, attaching a
     ``Retry-After`` header derived from the window reset time.
 
     Args:
-        request: The incoming request, used to derive the client IP.
+        caller: Whose budget it is: a client IP or an account's id.
         scope: Budget namespace (e.g. ``"login"``) so endpoints with
             different limits do not share a counter.
         limit: A ``limits``-notation budget, e.g. ``"10/minute"``.
@@ -99,7 +104,7 @@ async def _enforce(request: Request, *, scope: str, limit: str) -> None:
     if not settings.rate_limit_enabled:
         return
     item: RateLimitItem = parse(limit)
-    key = f"{scope}:{client_ip(request)}"
+    key = f"{scope}:{caller}"
     if await _limiter.hit(item, key):
         return
     stats = await _limiter.get_window_stats(item, key)
@@ -115,12 +120,16 @@ async def _enforce(request: Request, *, scope: str, limit: str) -> None:
 
 async def enforce_login_rate_limit(request: Request) -> None:
     """Rate-limit dependency for the login endpoint (anti-brute-force)."""
-    await _enforce(request, scope="login", limit=settings.rate_limit_login)
+    await _enforce(
+        client_ip(request), scope="login", limit=settings.rate_limit_login
+    )
 
 
 async def enforce_signup_rate_limit(request: Request) -> None:
     """Rate-limit dependency for the signup endpoint (anti-abuse)."""
-    await _enforce(request, scope="signup", limit=settings.rate_limit_signup)
+    await _enforce(
+        client_ip(request), scope="signup", limit=settings.rate_limit_signup
+    )
 
 
 async def enforce_password_reset_rate_limit(request: Request) -> None:
@@ -130,7 +139,7 @@ async def enforce_password_reset_rate_limit(request: Request) -> None:
     to flood a victim's inbox.
     """
     await _enforce(
-        request,
+        client_ip(request),
         scope="password_reset",
         limit=settings.rate_limit_password_reset,
     )
@@ -142,7 +151,7 @@ async def enforce_resend_verification_rate_limit(request: Request) -> None:
     Same anti mail-bombing intent as the password-reset limiter.
     """
     await _enforce(
-        request,
+        client_ip(request),
         scope="resend_verification",
         limit=settings.rate_limit_resend_verification,
     )
@@ -155,7 +164,7 @@ async def enforce_email_change_rate_limit(request: Request) -> None:
     often one IP can send confirmation emails to a chosen address.
     """
     await _enforce(
-        request,
+        client_ip(request),
         scope="email_change",
         limit=settings.rate_limit_email_change,
     )
@@ -169,9 +178,23 @@ async def enforce_campaign_invite_rate_limit(request: Request) -> None:
     against a chosen victim.
     """
     await _enforce(
-        request,
+        client_ip(request),
         scope="campaign_invite",
         limit=settings.rate_limit_campaign_invite,
+    )
+
+
+async def enforce_account_export_rate_limit(user: CurrentUser) -> None:
+    """Rate-limit dependency for the account export.
+
+    An export reads everything the account holds, so its cost grows with the
+    account. Keyed by account, not IP, so people who share a connection do
+    not share a budget.
+    """
+    await _enforce(
+        str(user.id),
+        scope="account_export",
+        limit=settings.rate_limit_account_export,
     )
 
 
