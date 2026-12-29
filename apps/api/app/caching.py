@@ -2,7 +2,8 @@
 
 - Every 200 to a GET gets a strong ``ETag`` hashed from the bytes of its
   body (RFC 9110 8.8.3), and ``If-None-Match`` is answered with a 304 when
-  it matches (13.1.2, 15.4.5).
+  it matches (13.1.2, 15.4.5). A stream is the exception: its headers leave
+  before its bytes are known, so it has no ``ETag``.
 - Every response gets ``Cache-Control``: ``no-store`` for the account and
   auth routes, ``private, no-cache`` elsewhere. Caches protect requests with
   ``Authorization`` from shared reuse (RFC 9111 3.5) but not requests with
@@ -109,6 +110,22 @@ def _with_caching_headers(
     return result
 
 
+async def _send_not_modified(
+    send: Send, headers: list[tuple[bytes, bytes]]
+) -> None:
+    """Answer 304 with the headers a 200 would have carried."""
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status.HTTP_304_NOT_MODIFIED,
+            "headers": [
+                (k, v) for k, v in headers if k.lower() not in _NOT_IN_304
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": b""})
+
+
 class ValidatorMiddleware:
     """Add ETags, answer conditional GETs, and set caching headers."""
 
@@ -139,20 +156,57 @@ class ValidatorMiddleware:
 
         return wrapped
 
+    def _stream(self, scope: Scope, send: Send) -> Send:
+        """Send a stream on as it comes, with the caching headers.
+
+        It has no tag to compare, so the only ``If-None-Match`` that rules it
+        out is ``*`` (RFC 9110 13.1.2). Its pieces are dropped then.
+        """
+        send_on = self._headers_only(scope, send)
+        condition = _header(list(scope.get("headers", [])), b"if-none-match")
+        ruled_out = False
+
+        async def wrapped(message: Message) -> None:
+            nonlocal ruled_out
+            if message["type"] == "http.response.start":
+                ruled_out = (
+                    message["status"] == status.HTTP_200_OK
+                    and condition is not None
+                    and condition.strip() == "*"
+                )
+                if ruled_out:
+                    await _send_not_modified(send_on, message["headers"])
+            if not ruled_out:
+                await send_on(message)
+
+        return wrapped
+
     async def _get(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Buffer a GET response so its body can be hashed into an ETag."""
+        """Buffer a GET response so its body can be hashed into an ETag.
+
+        A response that declares no ``Content-Length`` is a stream, sent in
+        pieces so that nothing holds all of it, so this does not either.
+        """
+        send_piece = self._stream(scope, send)
         start: Message | None = None
+        streaming = False
         chunks: list[bytes] = []
 
         async def capture(message: Message) -> None:
-            nonlocal start
+            nonlocal start, streaming
             if message["type"] == "http.response.start":
                 start = message
+                length = _header(
+                    list(message.get("headers", [])), b"content-length"
+                )
+                streaming = length is None
+            if streaming:
+                await send_piece(message)
             elif message["type"] == "http.response.body":
                 chunks.append(message.get("body", b""))
 
         await self.app(scope, receive, capture)
-        if start is None:
+        if start is None or streaming:
             return
         body = b"".join(chunks)
         status_code = start["status"]
@@ -171,18 +225,7 @@ class ValidatorMiddleware:
             if condition is not None and not if_none_match_holds(
                 condition, tag
             ):
-                await send(
-                    {
-                        "type": "http.response.start",
-                        "status": status.HTTP_304_NOT_MODIFIED,
-                        "headers": [
-                            (k, v)
-                            for k, v in headers
-                            if k.lower() not in _NOT_IN_304
-                        ],
-                    }
-                )
-                await send({"type": "http.response.body", "body": b""})
+                await _send_not_modified(send, headers)
                 return
 
         await send({**start, "headers": headers})

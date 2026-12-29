@@ -1,17 +1,18 @@
-"""Tests for the IP-based rate limiter on auth endpoints.
+"""Tests for the rate limiter, keyed by client IP or by account.
 
-``client_ip`` is unit-tested against synthetic requests; the login and
-signup limits are exercised end-to-end through ``db_client`` (the real app
-wired to a rolled-back transaction). The autouse ``_reset_rate_limits``
-fixture in conftest clears counters before each test.
+``client_ip`` is unit-tested against synthetic requests; the login, signup,
+and account export limits are exercised end-to-end through ``db_client``
+(the real app wired to a rolled-back transaction). The autouse
+``_reset_rate_limits`` fixture in conftest clears counters before each test.
 """
 
 import pytest
 from fastapi import status
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from starlette.requests import Request
 
 from app.config import settings
+from app.main import app
 from app.rate_limit import (
     _build_storage,
     client_ip,
@@ -20,6 +21,7 @@ from app.rate_limit import (
 
 SIGNUP = "/v1/auth/signup"
 LOGIN = "/v1/auth/login"
+EXPORT = "/v1/account/export"
 
 PASSWORD = "hunter2hunter"
 
@@ -160,3 +162,34 @@ async def test_signup_is_rate_limited(
     )
     assert blocked.status_code == status.HTTP_429_TOO_MANY_REQUESTS
     assert blocked.json()["errorCode"] == "RATE_LIMITED"
+
+
+async def test_account_export_is_rate_limited_per_account(
+    db_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "rate_limit_account_export", "1/hour")
+
+    async def _signup(client: AsyncClient, username: str) -> None:
+        resp = await client.post(
+            SIGNUP,
+            json={
+                "username": username,
+                "email": f"{username}@example.com",
+                "password": PASSWORD,
+            },
+        )
+        assert resp.status_code == status.HTTP_201_CREATED
+
+    await _signup(db_client, "leaver")
+    assert (await db_client.get(EXPORT)).status_code == status.HTTP_200_OK
+    blocked = await db_client.get(EXPORT)
+    assert blocked.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+    assert blocked.json()["errorCode"] == "RATE_LIMITED"
+    assert int(blocked.headers["Retry-After"]) >= 1
+
+    # someone else at the same address still has their own budget
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as housemate:
+        await _signup(housemate, "housemate")
+        assert (await housemate.get(EXPORT)).status_code == status.HTTP_200_OK

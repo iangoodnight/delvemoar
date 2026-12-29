@@ -43,6 +43,13 @@ error's class and the reply codes (#587). An SMTP error with no reply, such as a
 refused connection, names the mail server rather than a person, and keeps its
 text.
 
+A validation error quotes the values that failed. When a stored row no longer
+fits its schema, that is what its owner wrote: a book's description, say.
+``AppSchema`` keeps the value out of the message, but FastAPI's own response
+check and a schema's own validator can still quote it. So ``before_send``
+replaces the text of every exception in such an event with where each problem
+is and its error code.
+
 Tracing defaults off (errors only) to stay within the free quota. The
 FastAPI/Starlette/SQLAlchemy/asyncpg integrations are auto-enabled by the SDK.
 """
@@ -53,6 +60,8 @@ from collections.abc import Iterator, Sequence
 
 import sentry_sdk
 from aiosmtplib import SMTPRecipientsRefused, SMTPResponseException
+from fastapi.exceptions import ValidationException
+from pydantic import ValidationError
 from sentry_sdk.integrations.logging import (
     ignore_logger,
     ignore_logger_for_sentry_logs,
@@ -62,6 +71,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app import mailer
 from app.config import settings
+from app.validation_errors import describe_problems
 
 logger = logging.getLogger("app.observability")
 
@@ -242,6 +252,65 @@ def scrub_mail_errors(event: Event, hint: Hint) -> Event:
     return _replace_exception_values(event, _describe_mail(error))
 
 
+def _validation_error(
+    error: BaseException | None,
+) -> ValidationError | ValidationException | None:
+    """Find a validation error in an exception's chain.
+
+    Args:
+        error: The exception an event was captured from, if any.
+
+    Returns:
+        The first one in the chain, whether Pydantic raised it or FastAPI
+        did for a response, or None when there is none.
+    """
+    return next(
+        (
+            e
+            for e in _chain(error)
+            if isinstance(e, (ValidationError, ValidationException))
+        ),
+        None,
+    )
+
+
+def _describe_validation(error: ValidationError | ValidationException) -> str:
+    """Summarize a validation error without the values that failed.
+
+    Args:
+        error: The validation error to summarize.
+
+    Returns:
+        The error's class and each problem's place and code, such as
+        ``ValidationError, 1 problem: level: value_error (values hidden)``.
+    """
+    problems = error.errors()
+    count = f"{len(problems)} problem{'' if len(problems) == 1 else 's'}"
+    where = describe_problems(problems, by="type")
+    return f"{type(error).__name__}, {count}: {where} (values hidden)"
+
+
+def scrub_validation_errors(event: Event, hint: Hint) -> Event:
+    """Keep the values that failed validation out of an error event.
+
+    Only events captured from an exception whose chain holds a validation
+    error change: every exception in them gets the same value-free summary.
+    Other events pass through untouched.
+
+    Args:
+        event: The event the SDK is about to send.
+        hint: The SDK's hint, holding ``exc_info`` for exception events.
+
+    Returns:
+        The event, with validation error text replaced where there was any.
+    """
+    exc_info = hint.get("exc_info")
+    error = _validation_error(exc_info[1] if exc_info else None)
+    if error is None:
+        return event
+    return _replace_exception_values(event, _describe_validation(error))
+
+
 def before_send(event: Event, hint: Hint) -> Event:
     """Scrub an error event before the SDK sends it.
 
@@ -250,10 +319,17 @@ def before_send(event: Event, hint: Hint) -> Event:
         hint: The SDK's hint, holding ``exc_info`` for exception events.
 
     Returns:
-        The event, without the values of a failed database statement (#588)
-        or the addresses in an SMTP error (#587).
+        The event, without the values of a failed database statement (#588),
+        the addresses in an SMTP error (#587), or the values that failed
+        validation.
     """
-    return scrub_mail_errors(scrub_database_errors(event, hint), hint)
+    for scrub in (
+        scrub_database_errors,
+        scrub_mail_errors,
+        scrub_validation_errors,
+    ):
+        event = scrub(event, hint)
+    return event
 
 
 def init_observability() -> None:

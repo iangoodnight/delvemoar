@@ -291,12 +291,16 @@ Notes on the ones that need more than a line:
 - **422 Unprocessable Content**
   ([15.5.21](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.21)).
   The content is in a supported format and parses, but its fields fail
-  validation.
+  validation. `developerMessage` says where each problem is and what
+  is wrong there. It is built without the values that were sent, since
+  one of them may be a password.
 - **429 Too Many Requests**
   ([RFC 6585 4](https://www.rfc-editor.org/rfc/rfc6585#section-4)).
   Send `Retry-After` in seconds
   ([10.2.3](https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3)).
-  The rate limiter does this for every route that opts in.
+  The rate limiter does this for every route that opts in. A route
+  counts requests by client IP, or by account when its cost depends on
+  what the account holds.
 
 ## Media types
 
@@ -350,7 +354,12 @@ From the White House standards' Responses and Record limits sections:
 - Every 200 to a GET or HEAD under `/v1` carries a strong `ETag`
   ([8.8.3](https://www.rfc-editor.org/rfc/rfc9110#section-8.8.3))
   computed from the bytes of the representation, so it changes
-  whenever the body does.
+  whenever the body does. A response sent as a stream, such as the
+  account export, has none: its headers leave before its bytes are
+  known. `If-None-Match: *` still gets a 304 there.
+- A stream that fails part way is cut off, never ended normally. That
+  is how a client knows it is incomplete
+  ([RFC 9112 8](https://www.rfc-editor.org/rfc/rfc9112#section-8)).
 - A 200 to a PATCH carries the `ETag` of the updated representation
   and a `Content-Location` naming the target, which says the body is
   that representation

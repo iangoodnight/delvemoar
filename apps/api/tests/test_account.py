@@ -7,13 +7,16 @@ rather than backfilled by a migration.
 """
 
 import uuid
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, NoReturn
 
+import pytest
 from fastapi import status
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.types import Message, Receive, Scope, Send
 
 from app.config import settings
 from app.main import app
@@ -27,6 +30,8 @@ from app.models import (
     User,
 )
 from app.models.base import Base
+from app.routers.account import _EXPORT_BATCH, _export_json
+from app.schemas.account import AccountExport, AccountExportReceivedInvite
 from app.schemas.auth import Author
 
 ACCOUNT = "/v1/account"
@@ -223,6 +228,175 @@ async def test_export_returns_account_and_owned_books(
     assert body["campaigns"] == []
     assert body["campaignMemberships"] == []
     assert body["campaignInvites"] == []
+
+
+async def _seed_books(
+    db_session: AsyncSession, owner: str, count: int
+) -> list[Book]:
+    """Give a user books a day apart, stored newest first; return in order."""
+    first = datetime(2026, 1, 1, tzinfo=UTC)
+    books = [
+        Book(
+            owner_id=uuid.UUID(owner),
+            name=f"Book {day}",
+            created_at=first + timedelta(days=day),
+        )
+        for day in range(count)
+    ]
+    db_session.add_all(reversed(books))
+    await db_session.flush()
+    return books
+
+
+async def test_export_reads_long_lists_in_batches(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lists longer than a batch arrive whole, in order, as one export."""
+    monkeypatch.setattr("app.routers.account._EXPORT_BATCH", 2)
+    account = await _signup(db_client, "hoarder")
+    books = await _seed_books(db_session, account["id"], 5)
+    monster = await _seed_monster(db_session, "owlbear")
+    db_session.add(BookMonster(book_id=books[-1].id, monster_id=monster.id))
+    await db_session.flush()
+    campaigns = {
+        await _create_campaign(db_client, name) for name in ("A", "B", "C")
+    }
+
+    resp = await db_client.get(f"{ACCOUNT}/export")
+    assert resp.status_code == status.HTTP_200_OK
+    body = resp.json()
+    assert [book["id"] for book in body["books"]] == [
+        str(book.id) for book in books
+    ]
+    assert [book["monsterIds"] for book in body["books"]] == [
+        *([[]] * 4),
+        [str(monster.id)],
+    ]
+    assert {campaign["id"] for campaign in body["campaigns"]} == campaigns
+    # the route joins the JSON from pieces, so hold it to the schema
+    export = AccountExport.model_validate_json(resp.content)
+    assert export.model_dump(mode="json", by_alias=True) == body
+
+
+async def test_export_queries_do_not_grow_with_the_books(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """A batch takes the same queries however many books it holds."""
+    account = await _signup(db_client, "collector")
+    connection = (await db_session.connection()).sync_connection
+    statements: list[str] = []
+
+    def _record(*args: object) -> None:
+        statements.append(str(args[2]))
+
+    event.listen(connection, "before_cursor_execute", _record)
+    try:
+        counts = []
+        for more in (1, _EXPORT_BATCH - 1):
+            await _seed_books(db_session, account["id"], more)
+            statements.clear()
+            await db_client.get(f"{ACCOUNT}/export")
+            counts.append(len(statements))
+    finally:
+        event.remove(connection, "before_cursor_execute", _record)
+    assert counts[0] == counts[1]
+
+
+async def _watch_export(
+    client: AsyncClient, watch: Callable[[Message], None]
+) -> None:
+    """Export through the whole app, showing ``watch`` each message first."""
+
+    async def _watched(scope: Scope, receive: Receive, send: Send) -> None:
+        async def _send(message: Message) -> None:
+            watch(message)
+            await send(message)
+
+        await app(scope, receive, _send)
+
+    async with AsyncClient(
+        transport=ASGITransport(app=_watched),
+        base_url="http://test",
+        cookies=client.cookies,
+    ) as watched:
+        await watched.get(f"{ACCOUNT}/export")
+
+
+async def test_export_holds_no_connection_while_it_sends(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """A slow download leaves the pool to every other request."""
+    account = await _signup(db_client, "slowreader")
+    await _seed_books(db_session, account["id"], 1)
+    held: list[bool] = []
+    await _watch_export(
+        db_client, lambda _: held.append(db_session.in_transaction())
+    )
+    assert held
+    assert not any(held)
+
+
+async def test_export_that_fails_part_way_is_cut_off(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nothing tells the client that half an export is a whole one."""
+    account = await _signup(db_client, "unlucky")
+    await _seed_books(db_session, account["id"], 1)
+
+    async def _fail(*_args: object) -> NoReturn:
+        msg = "the database went away"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr("app.routers.account._export_books", _fail)
+    sent: list[Message] = []
+    with pytest.raises(RuntimeError, match="went away"):
+        await _watch_export(db_client, sent.append)
+    assert sent[0]["status"] == status.HTTP_200_OK
+    # the server cuts the connection unless the last piece says it is the last
+    assert sent[-1]["more_body"] is True
+
+
+async def test_export_skips_a_batch_deleted_before_it_was_read(
+    db_client: AsyncClient,
+) -> None:
+    """An empty batch leaves no stray comma behind."""
+    await _signup(db_client, "tidier")
+    resp = await db_client.get(f"{ACCOUNT}/export")
+    export = AccountExport.model_validate_json(resp.content)
+    invite = AccountExportReceivedInvite(
+        campaign_name="Curse",
+        owner=Author(username="strahd"),
+        created_at=export.exported_at,
+        expires_at=export.exported_at,
+    )
+
+    async def _batches() -> AsyncIterator[list[AccountExportReceivedInvite]]:
+        for batch in ([], [invite], [], [invite, invite], []):
+            yield batch
+
+    pieces = [
+        piece
+        async for piece in _export_json(
+            export, {"campaign_invites": _batches()}
+        )
+    ]
+    read = AccountExport.model_validate_json("".join(pieces))
+    assert read.campaign_invites == [invite] * 3
+
+
+async def test_head_on_the_export_sends_no_content(
+    db_client: AsyncClient,
+) -> None:
+    """HEAD answers for a streamed route as it does for any other."""
+    await _signup(db_client, "header")
+    resp = await db_client.head(f"{ACCOUNT}/export")
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.headers["content-type"] == "application/json"
+    assert resp.content == b""
 
 
 async def test_export_requires_authentication(db_client: AsyncClient) -> None:

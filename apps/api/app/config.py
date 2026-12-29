@@ -285,10 +285,10 @@ class Settings(BaseSettings):
     # cookie set by the API subdomain.
     session_cookie_domain: str | None = None
 
-    # Rate limiting -- brute-force and abuse protection on auth endpoints,
-    # part of the ADR 0010 threat model. Limits use the ``limits`` library
-    # notation (e.g. "10/minute" or "5/hour;100/day") and are keyed by client
-    # IP. Storage defaults to in-process memory, which is correct for the
+    # Rate limiting -- brute-force and abuse protection, part of the ADR 0010
+    # threat model. Limits use the ``limits`` library notation (e.g.
+    # "10/minute" or "5/hour;100/day") and are keyed by client IP unless noted
+    # otherwise. Storage defaults to in-process memory, which is correct for the
     # single-process deploy; point it at "async+redis://..." to share counters
     # across machines if the app ever scales horizontally.
     rate_limit_enabled: bool = True
@@ -306,6 +306,9 @@ class Settings(BaseSettings):
     # IP-keyed cap blunts handle enumeration and invite-spam. Generous: real
     # DMs invite a table of players, not hundreds.
     rate_limit_campaign_invite: str = "30/hour"
+    # An export reads everything an account holds, so it is keyed by account.
+    # Generous: people export once before they leave, or on a schedule.
+    rate_limit_account_export: str = "10/hour"
 
     # Email / mailer (#171). Verification and password-reset links are sent
     # through a provider-agnostic seam. ``mailer_transport`` selects the

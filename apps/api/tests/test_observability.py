@@ -17,6 +17,7 @@ from aiosmtplib import (
 )
 from fastapi import BackgroundTasks, FastAPI, status
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError, field_validator
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
 from sentry_sdk.types import Event
@@ -27,7 +28,8 @@ from app import db, mailer, observability
 from app.config import settings
 from app.db import DbSession
 from app.schemas.account import ChangePasswordRequest
-from app.schemas.auth import SignupRequest
+from app.schemas.auth import Author, SignupRequest
+from app.schemas.base import AppSchema
 
 
 class _RecordingTransport(Transport):
@@ -512,3 +514,97 @@ async def test_database_error_events_carry_no_values(
         entry["value"] for entry in events["/duplicate"]["exception"]["values"]
     ]
     assert all("probe_k_key" in t and "INSERT INTO probe" in t for t in texts)
+
+
+class _Level(AppSchema):
+    """A schema whose own validator quotes the value, as a spell's does."""
+
+    level: str
+
+    @field_validator("level")
+    @classmethod
+    def _refuse(cls, value: str) -> str:
+        msg = f"Invalid level: {value!r}"
+        raise ValueError(msg)
+
+
+def test_scrub_describes_a_validation_error_behind_another() -> None:
+    event: Event = {
+        "exception": {
+            "values": [
+                {"type": "ValidationError", "value": "Invalid level: 'nine'"},
+                {"type": "RuntimeError", "value": "no spell with level nine"},
+            ]
+        }
+    }
+    wrapper = RuntimeError("no spell with level nine")
+    try:
+        _Level(level="nine")
+    except ValidationError as error:
+        wrapper.__cause__ = error
+
+    scrubbed = observability.before_send(
+        event, {"exc_info": (RuntimeError, wrapper, None)}
+    )
+
+    assert [entry["value"] for entry in scrubbed["exception"]["values"]] == [
+        "ValidationError, 1 problem: level: value_error (values hidden)"
+    ] * 2
+
+
+def test_scrub_leaves_errors_without_validation_alone() -> None:
+    error = RuntimeError("boom")
+    event: Event = {
+        "exception": {"values": [{"type": "RuntimeError", "value": "boom"}]}
+    }
+
+    scrubbed = observability.scrub_validation_errors(
+        event, {"exc_info": (RuntimeError, error, None)}
+    )
+
+    assert scrubbed["exception"]["values"][0]["value"] == "boom"
+
+
+async def test_validation_error_events_carry_no_values(
+    sentry_transport: _RecordingTransport,
+) -> None:
+    # generated, since events carry each frame's source lines and a literal
+    # here could land in them
+    written = f"note-{uuid.uuid4().hex}"
+    test_app = FastAPI()
+
+    @test_app.get("/built")
+    async def _built() -> None:
+        _Level(level=written)
+
+    # FastAPI checks what the route returns, and quotes all of it
+    @test_app.get("/returned", response_model=Author)
+    async def _returned() -> dict[str, list[str]]:
+        return {"username": [written]}
+
+    async with AsyncClient(
+        transport=ASGITransport(app=test_app, raise_app_exceptions=False),
+        base_url="http://test",
+    ) as client:
+        for path in ("/built", "/returned"):
+            assert (
+                await client.get(path)
+            ).status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+
+    events = {
+        event["transaction"]: event
+        for envelope in sentry_transport.envelopes
+        if (event := envelope.get_event()) is not None
+    }
+    # one error event per request, so the check below has something to search
+    assert sorted(events) == ["/built", "/returned"]
+    sent = b"".join(
+        envelope.serialize() for envelope in sentry_transport.envelopes
+    )
+    assert written.encode() not in sent
+    # the summary still says where the problem is and what it is
+    (returned,) = events["/returned"]["exception"]["values"]
+    assert returned["value"] == (
+        "ResponseValidationError, 1 problem: response.username: string_type "
+        "(values hidden)"
+    )

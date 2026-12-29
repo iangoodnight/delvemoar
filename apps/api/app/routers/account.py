@@ -11,7 +11,15 @@ Merge Patch.
 
 import uuid
 from collections import defaultdict
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Mapping,
+    Sequence,
+)
 from datetime import UTC, datetime
+from itertools import batched
 from typing import Annotated
 
 from fastapi import (
@@ -22,7 +30,10 @@ from fastapi import (
     Response,
     status,
 )
+from fastapi.responses import StreamingResponse
+from pydantic.alias_generators import to_camel
 from sqlalchemy import select
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app import mailer
 from app.auth.cookies import clear_auth_cookies, set_auth_cookies
@@ -55,7 +66,10 @@ from app.preconditions import (
     PRECONDITION_FAILED_RESPONSE,
     ConditionalWrite,
 )
-from app.rate_limit import enforce_email_change_rate_limit
+from app.rate_limit import (
+    enforce_account_export_rate_limit,
+    enforce_email_change_rate_limit,
+)
 from app.schemas.account import (
     AccountDeleteRequest,
     AccountExport,
@@ -68,11 +82,15 @@ from app.schemas.account import (
     ChangePasswordRequest,
 )
 from app.schemas.auth import Author, UserResponse
+from app.schemas.base import AppSchema
 from app.schemas.campaigns import CampaignMemberSummary
 from app.schemas.errors import ErrorResponse
 from app.schemas.preferences import AccountPreferences, AccountPreferencesPatch
 
 router = APIRouter(prefix="/account", tags=["Account"])
+
+# how many books or campaigns an export reads, and holds, at a time
+_EXPORT_BATCH = 20
 
 
 def _incorrect_password() -> AppError:
@@ -113,30 +131,72 @@ def _email_unchanged() -> AppError:
     )
 
 
-async def _book_content_ids(
-    db: DbSession, book_id: uuid.UUID
-) -> tuple[list[uuid.UUID], list[uuid.UUID], list[uuid.UUID]]:
-    """Return the (monster, spell, item) ids collected in a book."""
-    monster_ids = list(
-        await db.scalars(
-            select(BookMonster.monster_id).where(BookMonster.book_id == book_id)
-        )
+async def _content_ids(
+    db: DbSession,
+    book_ids: Sequence[uuid.UUID],
+    *,
+    book_id: InstrumentedAttribute[uuid.UUID],
+    content_id: InstrumentedAttribute[uuid.UUID],
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Map each book to the ids of one kind of content in it.
+
+    Args:
+        db: Active database session.
+        book_ids: The books to look in.
+        book_id: The link table's book column.
+        content_id: The link table's content column.
+
+    Returns:
+        The content ids by book; a book with none has no entry.
+    """
+    rows = await db.execute(
+        select(book_id, content_id).where(book_id.in_(book_ids))
     )
-    spell_ids = list(
-        await db.scalars(
-            select(BookSpell.spell_id).where(BookSpell.book_id == book_id)
-        )
+    content_ids: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+    for book, content in rows:
+        content_ids[book].append(content)
+    return content_ids
+
+
+async def _export_books(
+    db: DbSession, ids: Sequence[uuid.UUID]
+) -> list[AccountExportBook]:
+    """Return some of the user's books, each with its content's ids."""
+    books = await db.scalars(
+        select(Book).where(Book.id.in_(ids)).order_by(Book.created_at, Book.id)
     )
-    item_ids = list(
-        await db.scalars(
-            select(BookItem.item_id).where(BookItem.book_id == book_id)
-        )
+    monster_ids = await _content_ids(
+        db,
+        ids,
+        book_id=BookMonster.book_id,
+        content_id=BookMonster.monster_id,
     )
-    return monster_ids, spell_ids, item_ids
+    spell_ids = await _content_ids(
+        db, ids, book_id=BookSpell.book_id, content_id=BookSpell.spell_id
+    )
+    item_ids = await _content_ids(
+        db, ids, book_id=BookItem.book_id, content_id=BookItem.item_id
+    )
+    return [
+        AccountExportBook(
+            id=book.id,
+            name=book.name,
+            slug=book.slug,
+            description=book.description,
+            is_public=book.is_public,
+            is_system=book.is_system,
+            created_at=book.created_at,
+            updated_at=book.updated_at,
+            monster_ids=monster_ids.get(book.id, []),
+            spell_ids=spell_ids.get(book.id, []),
+            item_ids=item_ids.get(book.id, []),
+        )
+        for book in books
+    ]
 
 
 async def _campaign_book_ids(
-    db: DbSession, campaign_ids: list[uuid.UUID]
+    db: DbSession, campaign_ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, list[uuid.UUID]]:
     """Map each campaign to the ids of the books enabled on it."""
     rows = await db.execute(
@@ -151,7 +211,7 @@ async def _campaign_book_ids(
 
 
 async def _campaign_members(
-    db: DbSession, campaign_ids: list[uuid.UUID]
+    db: DbSession, campaign_ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, list[CampaignMemberSummary]]:
     """Map each campaign to its roster: public handles only, by handle."""
     rows = await db.execute(
@@ -175,7 +235,7 @@ async def _campaign_members(
 
 
 async def _campaign_invites(
-    db: DbSession, campaign_ids: list[uuid.UUID]
+    db: DbSession, campaign_ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, list[AccountExportSentInvite]]:
     """Map each campaign to its stored invites, by the invitee's handle.
 
@@ -205,26 +265,21 @@ async def _campaign_invites(
     return invites
 
 
-async def _owned_campaigns(
-    db: DbSession, user: User
+async def _export_campaigns(
+    db: DbSession, ids: Sequence[uuid.UUID]
 ) -> list[AccountExportCampaign]:
-    """Return the campaigns the user runs, with books, members, and invites.
+    """Return some of the user's campaigns: books, members, and invites too.
 
-    Each child table is read once for all the campaigns, not per campaign.
+    Each child table is read once for all of them, not per campaign.
     """
-    campaigns = list(
-        await db.scalars(
-            select(Campaign)
-            .where(Campaign.owner_id == user.id)
-            .order_by(Campaign.created_at, Campaign.id)
-        )
+    campaigns = await db.scalars(
+        select(Campaign)
+        .where(Campaign.id.in_(ids))
+        .order_by(Campaign.created_at, Campaign.id)
     )
-    if not campaigns:
-        return []
-    campaign_ids = [campaign.id for campaign in campaigns]
-    book_ids = await _campaign_book_ids(db, campaign_ids)
-    members = await _campaign_members(db, campaign_ids)
-    invites = await _campaign_invites(db, campaign_ids)
+    book_ids = await _campaign_book_ids(db, ids)
+    members = await _campaign_members(db, ids)
+    invites = await _campaign_invites(db, ids)
     return [
         AccountExportCampaign(
             id=campaign.id,
@@ -297,17 +352,94 @@ async def _received_invites(
     ]
 
 
+async def _owned_ids(
+    db: DbSession, model: type[Book | Campaign], user: User
+) -> Sequence[uuid.UUID]:
+    """Return the ids of what the user owns of one kind, oldest first."""
+    ids = await db.scalars(
+        select(model.id)
+        .where(model.owner_id == user.id)
+        .order_by(model.created_at, model.id)
+    )
+    return ids.all()
+
+
+async def _release(db: DbSession) -> None:
+    """Give the connection back before sending.
+
+    The client sets the pace of a send, so a slow one would keep the
+    connection from every other request.
+    """
+    await db.commit()
+
+
+async def _in_batches[T: AppSchema](
+    db: DbSession,
+    ids: Sequence[uuid.UUID],
+    read: Callable[[DbSession, Sequence[uuid.UUID]], Awaitable[list[T]]],
+) -> AsyncIterator[list[T]]:
+    """Yield entries a batch at a time, so they are never all in memory.
+
+    Args:
+        db: Active database session.
+        ids: The entries to read, in order.
+        read: Reads the entries with the ids it is given, in that order.
+
+    Yields:
+        Up to ``_EXPORT_BATCH`` entries.
+    """
+    for batch in batched(ids, _EXPORT_BATCH):
+        entries = await read(db, batch)
+        await _release(db)
+        yield entries
+
+
+async def _export_json(
+    export: AccountExport,
+    lists: Mapping[str, AsyncIterator[Sequence[AppSchema]]],
+) -> AsyncIterator[str]:
+    """Yield an export as JSON, reading its longest lists as it goes.
+
+    Args:
+        export: The export, with those lists left empty.
+        lists: The batches that make up each of them, by field name.
+
+    Yields:
+        Pieces that join into the JSON of one ``AccountExport``.
+    """
+    head = export.model_dump_json(by_alias=True, exclude=set(lists))
+    yield head.removesuffix("}")
+    for name, batches in lists.items():
+        yield f',"{to_camel(name)}":['
+        separator = ""
+        async for batch in batches:
+            # what a batch names can be deleted before it is read
+            if batch:
+                yield separator + ",".join(
+                    entry.model_dump_json(by_alias=True) for entry in batch
+                )
+                separator = ","
+        yield "]"
+    yield "}"
+
+
 @router.get(
     "/export",
     summary="Export the current account's data",
+    response_model=AccountExport,
+    dependencies=[Depends(enforce_account_export_rate_limit)],
     responses={
         status.HTTP_401_UNAUTHORIZED: {
             "model": ErrorResponse,
             "description": "Not authenticated",
         },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "model": ErrorResponse,
+            "description": "Too many exports of this account",
+        },
     },
 )
-async def export_account(db: DbSession, user: CurrentUser) -> AccountExport:
+async def export_account(db: DbSession, user: CurrentUser) -> StreamingResponse:
     """Return a portable copy of the account and the data it holds.
 
     That is the account record, the books it owns, the campaigns it runs
@@ -315,40 +447,29 @@ async def export_account(db: DbSession, user: CurrentUser) -> AccountExport:
     in, and the invites waiting for it, lapsed ones included. Books list
     their content by id, not inlined, so the export stays a record of what
     the user collected rather than a copy of the catalog. Other users appear
-    only by their public handle, never by email or id.
+    only by their public handle, never by email or id. The response is sent
+    as it is read, so it has no `ETag` or `Content-Length`.
     """
-    books = list(
-        await db.scalars(
-            select(Book)
-            .where(Book.owner_id == user.id)
-            .order_by(Book.created_at)
-        )
-    )
-    export_books: list[AccountExportBook] = []
-    for book in books:
-        monster_ids, spell_ids, item_ids = await _book_content_ids(db, book.id)
-        export_books.append(
-            AccountExportBook(
-                id=book.id,
-                name=book.name,
-                slug=book.slug,
-                description=book.description,
-                is_public=book.is_public,
-                is_system=book.is_system,
-                created_at=book.created_at,
-                updated_at=book.updated_at,
-                monster_ids=monster_ids,
-                spell_ids=spell_ids,
-                item_ids=item_ids,
-            )
-        )
-    return AccountExport(
+    export = AccountExport(
         exported_at=datetime.now(UTC),
         account=UserResponse.from_user(user),
-        books=export_books,
-        campaigns=await _owned_campaigns(db, user),
+        books=[],
+        campaigns=[],
         campaign_memberships=await _campaign_memberships(db, user),
         campaign_invites=await _received_invites(db, user),
+    )
+    book_ids = await _owned_ids(db, Book, user)
+    campaign_ids = await _owned_ids(db, Campaign, user)
+    await _release(db)
+    return StreamingResponse(
+        _export_json(
+            export,
+            {
+                "books": _in_batches(db, book_ids, _export_books),
+                "campaigns": _in_batches(db, campaign_ids, _export_campaigns),
+            },
+        ),
+        media_type="application/json",
     )
 
 

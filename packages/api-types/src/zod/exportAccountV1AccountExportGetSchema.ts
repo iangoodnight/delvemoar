@@ -11,10 +11,12 @@ export const exportAccountV1AccountExportGetStatus200Schema = accountExportSchem
 
 export const exportAccountV1AccountExportGetStatus401Schema = errorResponseSchema.describe('Standard error response schema.')
 
+export const exportAccountV1AccountExportGetStatus429Schema = errorResponseSchema.describe('Standard error response schema.')
+
 export const exportAccountV1AccountExportGetStatus401HeadersSchema = z.object({
   'WWW-Authenticate': z.string().optional().describe('The session challenge: where to sign in and which cookie carries the session (RFC 9110 section 15.5.2).'),
 })
 
 export const exportAccountV1AccountExportGetResponseSchema = exportAccountV1AccountExportGetStatus200Schema
 
-export const exportAccountV1AccountExportGetErrorSchema = exportAccountV1AccountExportGetStatus401Schema
+export const exportAccountV1AccountExportGetErrorSchema = z.union([exportAccountV1AccountExportGetStatus401Schema, exportAccountV1AccountExportGetStatus429Schema])
