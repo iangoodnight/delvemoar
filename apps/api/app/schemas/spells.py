@@ -72,7 +72,10 @@ class SpellDetail(SpellSummary):
     """Full spell details, used in the detail endpoint."""
 
     content: SrdSpellContent = Field(
-        description="Full source payload, with all original fields preserved."
+        description=(
+            "Full source payload, with all original fields preserved, and "
+            "`stats`, the spell's rules as values."
+        )
     )
     content_source: ContentSource = Field(
         description="Provenance and licensing metadata for the entry."

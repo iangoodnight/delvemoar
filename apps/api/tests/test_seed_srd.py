@@ -11,6 +11,7 @@ import sqlalchemy as sa
 
 from app.editions import EDITIONS
 from app.models import Monster, User
+from app.schemas.spell_content import SPELL_CONTENT_VERSION
 from scripts.seed_srd import (
     SRD_CONTENT_SOURCES,
     build_rows,
@@ -178,21 +179,52 @@ def test_monster_row_defaults_a_missing_challenge_rating_to_zero() -> None:
     assert monster_row(record, "2014")["challenge_rating"] == Decimal("0.000")
 
 
-def test_spell_row_promotes_level_and_school() -> None:
-    row = spell_row(
-        {
-            "index": "fireball",
-            "name": "Fireball",
-            "level": 3,
-            "school": {"index": "evocation", "name": "Evocation"},
-        },
-        "2014",
-    )
-    assert (row["slug"], row["level"], row["school"]) == (
-        "fireball",
-        3,
-        "evocation",
-    )
+def _spell(**overrides: object) -> dict[str, Any]:
+    return {
+        "index": "detect-magic",
+        "name": "Detect Magic",
+        "level": 1,
+        "school": {"index": "divination", "name": "Divination"},
+        "casting_time": "1 action",
+        "range": "Self",
+        "components": ["V", "S"],
+        "duration": "Up to 10 minutes",
+        "concentration": True,
+        "ritual": True,
+        "classes": [
+            {"index": "bard", "name": "Bard"},
+            {"index": "wizard", "name": "Wizard"},
+        ],
+        "desc": ["For the duration, you sense the presence of magic."],
+        **overrides,
+    }
+
+
+def test_spell_row_adds_stats_and_keeps_the_source_fields() -> None:
+    record = _spell()
+    content = spell_row(record, "2014")["content"]
+    assert content["stats"]["duration"] == {
+        "amount": 10,
+        "unit": "minute",
+        "up_to": True,
+        "text": None,
+    }
+    assert {k: v for k, v in content.items() if k != "stats"} == record
+    assert "stats" not in record
+
+
+def test_spell_row_promotes_the_values_lists_filter_on() -> None:
+    row = spell_row(_spell(), "2014")
+    promoted = {
+        "slug": "detect-magic",
+        "level": 1,
+        "school": "divination",
+        "concentration": True,
+        "ritual": True,
+        "classes": ["bard", "wizard"],
+        "content_version": SPELL_CONTENT_VERSION,
+    }
+    assert {key: row[key] for key in promoted} == promoted
 
 
 def test_equipment_row_has_no_rarity() -> None:

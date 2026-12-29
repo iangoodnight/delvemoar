@@ -17,7 +17,7 @@ from app.editions import ALL_EDITIONS
 from app.schemas.item_content import SrdItemContent
 from app.schemas.monster_content import SrdMonsterContent
 from app.schemas.spell_content import SrdSpellContent
-from scripts.seed_srd import SKIPPED_SLUGS, build_rows
+from scripts.seed_srd import SKIPPED_SLUGS, SOURCES, build_rows
 from scripts.srd_snapshot import (
     RESOURCES,
     SNAPSHOT_ROOT,
@@ -138,6 +138,17 @@ def test_vendored_records_build_rows_the_api_can_serve(
     schema = _CONTENT_SCHEMAS[resource]
     for row in build_rows(edition, resource, vendored[edition, resource]):
         schema.model_validate(row["content"])
+
+
+@pytest.mark.parametrize("resource", RESOURCES)
+def test_a_reload_updates_every_column_a_row_sets(
+    vendored: dict[tuple[Edition, str], list[dict[str, Any]]], resource: str
+) -> None:
+    # a column missing from the source's list would keep its first value
+    row, *_ = build_rows("2014", resource, vendored["2014", resource])
+    assert row.keys() - {"slug", "source_namespace"} == set(
+        SOURCES[resource].columns
+    )
 
 
 @pytest.mark.parametrize("edition", ALL_EDITIONS)
