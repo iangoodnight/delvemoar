@@ -38,10 +38,15 @@ class AppSchema(BaseModel):
     Ensure JSON responses are camelCase and allow population by field name
     (snake_case) for ease of use in Python code. Also allow population from
     attributes to support ORM models.
+
+    Hide the failing value from a validation error's message. Pydantic quotes
+    it by default, so a stored row that no longer fits its schema would put
+    what its owner wrote in the logs and in Sentry.
     """
 
     model_config = ConfigDict(
         alias_generator=to_camel,
         populate_by_name=True,
         from_attributes=True,
+        hide_input_in_errors=True,
     )

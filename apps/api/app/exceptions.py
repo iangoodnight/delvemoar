@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.config import settings
 from app.deprecations import FRAMEWORK_ERROR_DETAIL, mark_deprecated
 from app.schemas.errors import ErrorResponse
+from app.validation_errors import describe_problems
 
 
 class AppError(Exception):
@@ -126,7 +127,8 @@ async def _handle_validation_error(
 
     FastAPI raises RequestValidationError for invalid query params or request
     bodies. This handler normalizes it to the same ErrorResponse shape used
-    everywhere else in the API.
+    everywhere else in the API. The message says where each problem is and
+    what is wrong there, not what was sent.
 
     Args:
         request: The incoming HTTP request that triggered the error.
@@ -145,7 +147,7 @@ async def _handle_validation_error(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content=ErrorResponse(
             status=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            developer_message=str(exc.errors()),
+            developer_message=describe_problems(exc.errors(), by="msg"),
             user_message="Invalid input data. Please check your request.",
             error_code="VALIDATION_ERROR",
             more_info=f"{settings.public_url}/docs",

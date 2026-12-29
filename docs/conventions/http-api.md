@@ -291,7 +291,9 @@ Notes on the ones that need more than a line:
 - **422 Unprocessable Content**
   ([15.5.21](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.21)).
   The content is in a supported format and parses, but its fields fail
-  validation.
+  validation. `developerMessage` says where each problem is and what
+  is wrong there. It is built without the values that were sent, since
+  one of them may be a password.
 - **429 Too Many Requests**
   ([RFC 6585 4](https://www.rfc-editor.org/rfc/rfc6585#section-4)).
   Send `Retry-After` in seconds
