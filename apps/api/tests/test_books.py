@@ -29,6 +29,7 @@ from app.models import (
     Spell,
     User,
 )
+from tests.conftest import SPELL_COLUMNS_FIXTURE
 
 BOOKS = "/v1/books"
 CAMPAIGNS = "/v1/campaigns"
@@ -66,6 +67,7 @@ _CONTENT: dict[
             "name": f"Spell {i}",
             "level": 1,
             "school": "evocation",
+            **SPELL_COLUMNS_FIXTURE,
             "content": {},
             "content_source": {},
         },

@@ -2319,6 +2319,98 @@ export interface components {
             readonly [key: string]: unknown;
         };
         /**
+         * SpellArea
+         * @description The area a spell affects.
+         */
+        readonly SpellArea: {
+            /**
+             * Shape
+             * @description The area's shape.
+             * @example sphere
+             * @enum {string}
+             */
+            readonly shape: "circle" | "cone" | "cube" | "cylinder" | "emanation" | "line" | "sphere" | "square" | "wall";
+            /**
+             * Sizefeet
+             * @description The area's size, in feet: the radius of a circle, cylinder, emanation, or sphere; the length of a cone, line, or wall; the side of a cube or square.
+             * @example 20
+             */
+            readonly sizeFeet: number;
+        };
+        /**
+         * SpellCastingTime
+         * @description How long a spell takes to cast, such as 1 action or 10 minutes.
+         */
+        readonly SpellCastingTime: {
+            /**
+             * Amount
+             * @description How many of the unit; null when the unit is special.
+             * @example 1
+             */
+            readonly amount: number | null;
+            /**
+             * Unit
+             * @description What the amount counts, or special for `text`.
+             * @example action
+             * @enum {string}
+             */
+            readonly unit: "action" | "bonusAction" | "reaction" | "minute" | "hour" | "special";
+            /**
+             * Trigger
+             * @description What lets you take the reaction, or a bonus action that follows something else. Null when there is no trigger, or when the source does not give it.
+             * @example when you or a creature within 60 feet of you falls
+             */
+            readonly trigger: string | null;
+            /**
+             * Text
+             * @description A special casting time in words; null for any other.
+             * @example Action (Overgrowth) or 8 hours (Enrichment)
+             */
+            readonly text: string | null;
+        };
+        /**
+         * SpellComponents
+         * @description What casting a spell requires.
+         */
+        readonly SpellComponents: {
+            /**
+             * Verbal
+             * @description Whether the spell has a verbal component.
+             * @example true
+             */
+            readonly verbal: boolean;
+            /**
+             * Somatic
+             * @description Whether the spell has a somatic component.
+             * @example true
+             */
+            readonly somatic: boolean;
+            /** @description The material component, or null when there is none. */
+            readonly material: components["schemas"]["SpellMaterial"] | null;
+        };
+        /**
+         * SpellDamage
+         * @description One roll, or flat amount, of damage that a spell deals or adds.
+         */
+        readonly SpellDamage: {
+            /**
+             * Dice
+             * @description The roll at the spell's own level: dice such as `8d6`, a flat amount such as `70`, or either plus a number or `MOD`, the caster's spellcasting ability modifier. For a spell with several rays, beams, or darts, the roll of one of them.
+             * @example 8d6
+             */
+            readonly dice: string;
+            /**
+             * Types
+             * @description The damage type, or every type it can be when the caster or a roll decides. Empty when the spell names none.
+             * @example [
+             *       "fire"
+             *     ]
+             */
+            readonly types: readonly ("acid" | "bludgeoning" | "cold" | "fire" | "force" | "lightning" | "necrotic" | "piercing" | "poison" | "psychic" | "radiant" | "slashing" | "thunder")[];
+            /** @description How the roll grows, or null when it does not. */
+            readonly scaling: components["schemas"]["SpellScaling"] | null;
+        };
+        /**
          * SpellDetail
          * @description Full spell details, used in the detail endpoint.
          */
@@ -2359,10 +2451,191 @@ export interface components {
              * @description The signed-in user's own books that contain this entry. Present only when requested via include=book_memberships; omitted for anonymous requests.
              */
             readonly bookMemberships?: readonly components["schemas"]["BookMembership"][] | null;
-            /** @description Full source payload, with all original fields preserved. */
+            /** @description Full source payload, with all original fields preserved, and `stats`, the spell's rules as values. */
             readonly content: components["schemas"]["SrdSpellContent"];
             /** @description Provenance and licensing metadata for the entry. */
             readonly contentSource: components["schemas"]["ContentSource"];
+        };
+        /**
+         * SpellDuration
+         * @description How long a spell lasts.
+         */
+        readonly SpellDuration: {
+            /**
+             * Amount
+             * @description How many of the unit; null when the unit has no number.
+             * @example 10
+             */
+            readonly amount: number | null;
+            /**
+             * Unit
+             * @description What the amount counts, a duration that has no number, or special for `text`.
+             * @example minute
+             * @enum {string}
+             */
+            readonly unit: "instantaneous" | "round" | "minute" | "hour" | "day" | "untilDispelled" | "untilDispelledOrTriggered" | "special";
+            /**
+             * Upto
+             * @description Whether the amount is the longest the spell can last, as with 'up to 10 minutes'.
+             * @example true
+             */
+            readonly upTo: boolean;
+            /**
+             * Text
+             * @description A special duration in words; null for any other.
+             * @example Special
+             */
+            readonly text: string | null;
+        };
+        /**
+         * SpellHealing
+         * @description The hit points a spell restores.
+         */
+        readonly SpellHealing: {
+            /**
+             * Dice
+             * @description The roll at the spell's own level, written as damage dice are.
+             * @example 2d8 + MOD
+             */
+            readonly dice: string;
+            /** @description How the roll grows, or null when it does not. */
+            readonly scaling: components["schemas"]["SpellScaling"] | null;
+        };
+        /**
+         * SpellMaterial
+         * @description A spell's material component.
+         */
+        readonly SpellMaterial: {
+            /**
+             * Text
+             * @description The material, in the spell's own words.
+             * @example a diamond worth 300+ GP, which the spell consumes
+             */
+            readonly text: string;
+            /**
+             * Costgp
+             * @description The least the material can cost, in gold pieces: all of it together, for a single target. Null when no cost is given.
+             * @example 300
+             */
+            readonly costGp: number | null;
+            /**
+             * Consumed
+             * @description Whether the spell uses up any of the material.
+             * @example true
+             */
+            readonly consumed: boolean;
+        };
+        /**
+         * SpellRange
+         * @description How far from the caster a spell can reach.
+         */
+        readonly SpellRange: {
+            /**
+             * Amount
+             * @description The distance; null when the unit is not feet or miles.
+             * @example 150
+             */
+            readonly amount: number | null;
+            /**
+             * Unit
+             * @description What the amount counts, a range that has no distance, or special for `text`.
+             * @example feet
+             * @enum {string}
+             */
+            readonly unit: "self" | "touch" | "feet" | "miles" | "sight" | "unlimited" | "special";
+            /**
+             * Text
+             * @description A special range in words; null for any other.
+             * @example Special
+             */
+            readonly text: string | null;
+        };
+        /**
+         * SpellSavingThrow
+         * @description The saving throw against a spell's main effect.
+         */
+        readonly SpellSavingThrow: {
+            /**
+             * Ability
+             * @description The ability the target saves with.
+             * @example dexterity
+             * @enum {string}
+             */
+            readonly ability: "strength" | "dexterity" | "constitution" | "intelligence" | "wisdom" | "charisma";
+            /**
+             * Onsuccess
+             * @description What a success does: halves the damage, negates the effect, or something only the description explains.
+             * @example half
+             * @enum {string}
+             */
+            readonly onSuccess: "half" | "negates" | "special";
+        };
+        /**
+         * SpellScaling
+         * @description How a roll grows.
+         */
+        readonly SpellScaling: {
+            /**
+             * By
+             * @description Whether it grows with the slot the spell is cast from or, for a cantrip, with the caster's level.
+             * @example slotLevel
+             * @enum {string}
+             */
+            readonly by: "slotLevel" | "characterLevel";
+            /**
+             * Steps
+             * @description Each level at which the roll changes, lowest first. A step holds until the next one.
+             */
+            readonly steps: readonly components["schemas"]["SpellScalingStep"][];
+        };
+        /**
+         * SpellScalingStep
+         * @description What a roll becomes from one level on.
+         */
+        readonly SpellScalingStep: {
+            /**
+             * Level
+             * @description The first slot level or character level it applies at.
+             * @example 4
+             */
+            readonly level: number;
+            /**
+             * Dice
+             * @description The whole roll from that level on, not what it adds.
+             * @example 9d6
+             */
+            readonly dice: string;
+        };
+        /**
+         * SpellStats
+         * @description A spell's rules as values.
+         */
+        readonly SpellStats: {
+            /** @description How long the spell takes to cast. */
+            readonly castingTime: components["schemas"]["SpellCastingTime"];
+            /** @description How far the spell can reach. */
+            readonly range: components["schemas"]["SpellRange"];
+            /** @description What casting the spell requires. */
+            readonly components: components["schemas"]["SpellComponents"];
+            /** @description How long the spell lasts. */
+            readonly duration: components["schemas"]["SpellDuration"];
+            /**
+             * Attack
+             * @description The kind of spell attack it makes, or null when it makes none.
+             * @example ranged
+             */
+            readonly attack: ("melee" | "ranged") | null;
+            /** @description The saving throw against the spell's main effect, or null when there is none. The description covers any others. */
+            readonly savingThrow: components["schemas"]["SpellSavingThrow"] | null;
+            /**
+             * Damage
+             * @description Every roll or flat amount of damage the spell deals, or adds to another attack, in the order the description gives them. They are not always dealt together. Empty when there is none.
+             */
+            readonly damage: readonly components["schemas"]["SpellDamage"][];
+            /** @description The hit points the spell restores, or null when it restores none, or gives no number. Temporary hit points are not included. */
+            readonly healing: components["schemas"]["SpellHealing"] | null;
+            /** @description The area the spell affects, or null when it has none or one that no shape fits. Of several areas, the size of one; of several shapes to choose from, the first. */
+            readonly area: components["schemas"]["SpellArea"] | null;
         };
         /**
          * SpellSummary
@@ -2550,6 +2823,8 @@ export interface components {
             readonly higherLevel?: readonly string[] | null;
             /** Classes */
             readonly classes?: readonly components["schemas"]["SrdReference"][] | null;
+            /** @description The spell's rules as values: what the text fields beside it say, ready to filter or lay out without parsing. */
+            readonly stats: components["schemas"]["SpellStats"];
         } & {
             readonly [key: string]: unknown;
         };

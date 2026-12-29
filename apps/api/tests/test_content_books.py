@@ -32,6 +32,7 @@ from app.models import (
 from tests.conftest import (
     MINIMAL_MONSTER_CONTENT_FIXTURE,
     MINIMAL_SPELL_CONTENT_FIXTURE,
+    SPELL_COLUMNS_FIXTURE,
     SRD_CONTENT_SOURCE_FIXTURE,
 )
 
@@ -71,6 +72,7 @@ _CONTENT: dict[
             "name": f"Spell {i}",
             "level": 1,
             "school": "evocation",
+            **SPELL_COLUMNS_FIXTURE,
             "content": {**MINIMAL_SPELL_CONTENT_FIXTURE, "index": f"s-{i}"},
             "content_source": SRD_CONTENT_SOURCE_FIXTURE,
         },

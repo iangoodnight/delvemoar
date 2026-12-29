@@ -22,6 +22,11 @@ class Spell(Base):
     at the DB level. Known namespace values: ``"srd-5.1"``, ``"srd-5.2"``,
     ``"user:{user_id}"``. The last is homebrew, and ``owner_id`` is that
     user; SRD entries have no owner (ADR 0019).
+
+    ``level``, ``school``, ``concentration``, ``ritual``, and ``classes`` (class
+    indexes such as ``"wizard"``) repeat values in ``content`` so lists can
+    filter on them. Whatever writes ``content`` derives them from it, and sets
+    ``content_version`` to the version of the shape it wrote.
     """
 
     __tablename__ = "spells"
@@ -53,7 +58,11 @@ class Spell(Base):
     name: Mapped[str] = mapped_column(sa.String(255))
     level: Mapped[int | None] = mapped_column(sa.SmallInteger(), index=True)
     school: Mapped[str | None] = mapped_column(sa.String(100), index=True)
+    concentration: Mapped[bool] = mapped_column(sa.Boolean())
+    ritual: Mapped[bool] = mapped_column(sa.Boolean())
+    classes: Mapped[list[str]] = mapped_column(sa.ARRAY(sa.String(50)))
     content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    content_version: Mapped[int] = mapped_column(sa.SmallInteger())
     content_source: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         sa.TIMESTAMP(timezone=True),
