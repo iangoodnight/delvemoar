@@ -24,7 +24,7 @@
   "dependencies": {
     "@delvemoar/api-types": "workspace:*",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
-    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^6.0.1",
     "@fontsource/atkinson-hyperlegible": "^6.0.0",
     "@fontsource/major-mono-display": "^5.3.1",
     "@goodnight-dev/http": "^0.1.0",
