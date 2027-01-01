@@ -299,8 +299,8 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/atkinson-hyperlegible':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource/major-mono-display':
         specifier: ^5.3.1
         version: 5.3.1
@@ -1161,8 +1161,8 @@ packages:
   '@fontsource-variable/space-grotesk@5.3.1':
     resolution: {integrity: sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg==}
 
-  '@fontsource/atkinson-hyperlegible@5.3.1':
-    resolution: {integrity: sha512-esxZKkqE3WrZbMCaOnuFD4wJQZAfB53M2q9KRgAKrE1lQl6ZOyLwfK7sl6Jw/ZWwRnCOF65SY4NksVCAhRXA9Q==}
+  '@fontsource/atkinson-hyperlegible@6.0.0':
+    resolution: {integrity: sha512-50jlNlsmF3ty63hiY88tL/ECFBXuPYOSxZQEOxOP6nZpGqF9F+yFCPzaetFqyApQzczAkS5p0UDPuYVTOgUWhg==}
 
   '@fontsource/major-mono-display@5.3.1':
     resolution: {integrity: sha512-o7rqcvViZUoDsoYZzBcbERHvz+u/PcxVo7ze2bay9Mhx6//ndbRw9ClZqA8uda3EjgBie+k3kwg3q5BTjAfLeQ==}
@@ -7374,7 +7374,7 @@ snapshots:
 
   '@fontsource-variable/space-grotesk@5.3.1': {}
 
-  '@fontsource/atkinson-hyperlegible@5.3.1': {}
+  '@fontsource/atkinson-hyperlegible@6.0.0': {}
 
   '@fontsource/major-mono-display@5.3.1': {}
 
